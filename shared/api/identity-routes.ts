@@ -13,6 +13,7 @@ export interface IdentityRouteApp {
     post(path: string, handler: (context: IdentityRouteContext) => Response | Promise<Response>): unknown;
     get(path: string, handler: (context: IdentityRouteContext) => Response | Promise<Response>): unknown;
     delete(path: string, handler: (context: IdentityRouteContext) => Response | Promise<Response>): unknown;
+    put(path: string, handler: (context: IdentityRouteContext) => Response | Promise<Response>): unknown;
     all(path: string, handler: (context: IdentityRouteContext) => Response | Promise<Response>): unknown;
 }
 

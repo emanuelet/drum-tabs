@@ -287,6 +287,36 @@ Deno.test({
             body: JSON.stringify({ learnerId: learner.id, resourceType: "tab", resourceId: tabId }),
         });
         assertEquals(tabAssignment.status, 200);
+
+        const editSession = await fetch(`${baseURL}/api/tab/${tabId}/edit-session`, {
+            method: "POST",
+            headers: { Cookie: teacherCookie },
+        });
+        const editSessionJson = await editSession.json();
+        assertEquals(editSession.status, 200, JSON.stringify(editSessionJson));
+        const editToken = editSessionJson.editToken as string;
+        const draftBytes = new Uint8Array([10, 20, 30, 40]);
+
+        const writeDraft = await fetch(`${baseURL}/api/tab/${tabId}/edit-session/${editToken}`, {
+            method: "PUT",
+            headers: { Cookie: teacherCookie, "Content-Type": "application/octet-stream" },
+            body: draftBytes,
+        });
+        assertEquals(writeDraft.status, 200, await writeDraft.text());
+
+        const originalBeforeSave = await fetch(`${baseURL}/api/tab/${tabId}/file`, { headers: { Cookie: teacherCookie } });
+        assertEquals(new Uint8Array(await originalBeforeSave.arrayBuffer()), new Uint8Array([1, 2, 3]));
+        const draftBeforeSave = await fetch(`${baseURL}/api/tab/${tabId}/file?editToken=${encodeURIComponent(editToken)}`, { headers: { Cookie: teacherCookie } });
+        assertEquals(new Uint8Array(await draftBeforeSave.arrayBuffer()), draftBytes);
+
+        const commitDraft = await fetch(`${baseURL}/api/tab/${tabId}/edit-session/${editToken}/save`, {
+            method: "POST",
+            headers: { Cookie: teacherCookie },
+        });
+        assertEquals(commitDraft.status, 200, await commitDraft.text());
+        const originalAfterSave = await fetch(`${baseURL}/api/tab/${tabId}/file`, { headers: { Cookie: teacherCookie } });
+        assertEquals(new Uint8Array(await originalAfterSave.arrayBuffer()), draftBytes);
+
         const learnerTabs = await (await fetch(`${baseURL}/api/tabs`, { headers: { Cookie: learnerCookie } })).json();
         const assignedTab = learnerTabs.tabs.find((tab: { id: string }) => tab.id === tabId);
         assertEquals(assignedTab.teacherAssignment.teacherName, "Teacher");

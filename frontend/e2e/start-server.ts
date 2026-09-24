@@ -6,7 +6,7 @@ Deno.env.set("MYTABS_PORT", Deno.env.get("MYTABS_E2E_PORT") ?? "47779");
 Deno.env.set("DATA_DIR", await Deno.makeTempDir({ prefix: "drum-tabs-e2e-" }));
 
 const { main } = await import("../../backend/main.ts");
-const { addAudio, addYoutube, getConfigJSON, getTab, updateConfigJSON } = await import("../../backend/tab.ts");
+const { addAudio, addYoutube, createTab, getConfigJSON, getTab, updateConfigJSON } = await import("../../backend/tab.ts");
 
 await main();
 
@@ -47,4 +47,9 @@ await updateConfigJSON("1", async (current) => {
         simpleSync: 0,
         advancedSync: "\\sync 0 0 0\n\\sync 28 0 70000\n\\sync 93 0 272000",
     });
+});
+
+const drumTabId = await createTab(await Deno.readFile("./extra/empty-drums.musicxml"), "musicxml", "E2E Drum Tab", "Test", "empty-drums.musicxml");
+await updateConfigJSON(drumTabId, async (current) => {
+    current.tab.public = true;
 });

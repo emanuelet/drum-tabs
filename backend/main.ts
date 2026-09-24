@@ -1,11 +1,8 @@
 import { serve, ServerType } from "@hono/node-server";
 import { Context, Hono } from "@hono/hono";
 import * as fs from "@std/fs";
-import { auth, checkLogin, getCurrentUser, isDisableSignUp, isFinishSetup } from "./auth.ts";
-import {
-    SyncRequestSchema,
-    YoutubeAddDataSchema,
-} from "./zod.ts";
+import { auth, checkLogin, getCurrentSession, getCurrentUser, isDisableSignUp, isFinishSetup } from "./auth.ts";
+import { SyncRequestSchema, YoutubeAddDataSchema } from "./zod.ts";
 import { createExercise, deleteExercise, getAllExercises, updateExercise, updateExerciseFav } from "./exercise.ts";
 import {
     connectStudent,
@@ -14,9 +11,9 @@ import {
     deleteAssignment,
     disconnectStudent,
     getLearnerAssignments,
-    getUserRole,
     getStudents,
     getTeacherAssignments,
+    getUserRole,
     isInitDB,
     kv,
     migrate,
@@ -30,7 +27,14 @@ import { mountTabListRoutes } from "../shared/api/tab-list-routes.ts";
 import { mountSettingsRoutes } from "../shared/api/settings-routes.ts";
 import { mountTabDetailRoutes } from "../shared/api/tab-detail-routes.ts";
 import { mountTabMutationRoutes } from "../shared/api/tab-mutation-routes.ts";
-import type { ExerciseRouteDependencies, SettingsRouteDependencies, TabDetailRouteDependencies, TabListRouteDependencies, TabMutationRouteDependencies, TeachingRouteDependencies } from "../shared/api/ports.ts";
+import type {
+    ExerciseRouteDependencies,
+    SettingsRouteDependencies,
+    TabDetailRouteDependencies,
+    TabListRouteDependencies,
+    TabMutationRouteDependencies,
+    TeachingRouteDependencies,
+} from "../shared/api/ports.ts";
 import { cors } from "@hono/hono/cors";
 import { serveStatic } from "@hono/hono/deno";
 import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isDemoMode, isDev, port, start, tabDir } from "./util.ts";
@@ -64,6 +68,7 @@ import { ZodError } from "zod";
 import "@std/dotenv/load";
 import * as cheerio from "cheerio";
 import { downloadUltimateGuitarFile, getUltimateGuitarTab, searchUltimateGuitar, UltimateGuitarError } from "./ultimate-guitar.ts";
+import { createTabEditSession, discardTabEditSession, getTabEditSessionPath, readTabEditSession, updateTabEditSession } from "./tab_edit.ts";
 
 let httpServer: ServerType;
 
@@ -154,66 +159,74 @@ export async function main() {
         );
     }
 
-    const sharedDependencies = (): TeachingRouteDependencies & ExerciseRouteDependencies & TabListRouteDependencies & SettingsRouteDependencies & TabDetailRouteDependencies & TabMutationRouteDependencies => ({
-        auth: {
-            handle: (request) => auth.handler(request),
-            getSession: (request) => auth.api.getSession({ headers: request.headers }),
-            signUpEmail: ({ email, name, password }) => auth.api.signUpEmail({ body: { email, name, password } }),
-            isSignUpDisabled: isDisableSignUp,
-            isSetupComplete: async () => isFinishSetup(),
-        },
-        identity: {
-            getRole: async (userId) => getUserRole(userId),
-            setRole: async (userId, role) => setUserRole(userId, role),
-        },
-        teaching: {
-            searchLearners: async (query) => searchLearners(query),
-            listStudents: async (teacherId) => ({ students: getStudents(teacherId), assignments: getTeacherAssignments(teacherId) }),
-            connectStudent: async (teacherId, learnerId) => connectStudent(teacherId, learnerId),
-            disconnectStudent: async (teacherId, learnerId) => disconnectStudent(teacherId, learnerId),
-            createAssignment: async (teacherId, learnerId, resourceType, resourceId) => createAssignment(teacherId, learnerId, resourceType, resourceId),
-            deleteAssignment: async (teacherId, assignmentId) => deleteAssignment(teacherId, assignmentId),
-            listAssignments: async (userId, role) => role === "teacher" ? getTeacherAssignments(userId) : getLearnerAssignments(userId),
-        },
-        resources: {
-            hasExercise: async (id) => (await getAllExercises()).some((exercise) => exercise.id === id),
-            hasTab: async (id) => {
-                try {
-                    await checkTabExists(id);
-                    return true;
-                } catch {
-                    return false;
-                }
+    const sharedDependencies = ():
+        & TeachingRouteDependencies
+        & ExerciseRouteDependencies
+        & TabListRouteDependencies
+        & SettingsRouteDependencies
+        & TabDetailRouteDependencies
+        & TabMutationRouteDependencies => ({
+            auth: {
+                handle: (request) => auth.handler(request),
+                getSession: (request) => auth.api.getSession({ headers: request.headers }),
+                signUpEmail: ({ email, name, password }) => auth.api.signUpEmail({ body: { email, name, password } }),
+                isSignUpDisabled: isDisableSignUp,
+                isSetupComplete: async () => isFinishSetup(),
             },
-        },
-        exercises: {
-            list: getAllExercises,
-            create: async (input) => await createExercise(input.alphaTex),
-            update: async (id, input) => await updateExercise(id, input.alphaTex),
-            setFavorite: updateExerciseFav,
-            delete: deleteExercise,
-        },
-        tabs: { list: getAllTabs },
-        settings: {
-            get: async (userId) => (await kv.get(["user_setting", userId])).value,
-            set: async (userId, value) => { await kv.set(["user_setting", userId], value); },
-        },
-        tabDetail: {
-            showOpenButtons: Deno.build.standalone && Deno.build.os === "windows",
-            showYoutubeSuggestions: Boolean(Deno.env.get("YATTEE_USERNAME") && Deno.env.get("YATTEE_PASSWORD")),
-            get: async (id) => {
-                const config = await getConfigJSON(id);
-                if (!config) throw new Error("Config.json not found");
-                const fixed = await fixMissingTab(config);
-                return { tab: fixed.tab, audioList: fixed.audio, youtubeList: fixed.youtube };
+            identity: {
+                getRole: async (userId) => getUserRole(userId),
+                setRole: async (userId, role) => setUserRole(userId, role),
             },
-            getLocalPath: async (id) => getTabFullFilePath(await getTab(id)),
-        },
-        tabMutations: {
-            update: async (id, input) => await updateTab(await getTab(id), input),
-            setFavorite: async (id, fav) => await updateTabFav(await getTab(id), { fav }),
-        },
-    });
+            teaching: {
+                searchLearners: async (query) => searchLearners(query),
+                listStudents: async (teacherId) => ({ students: getStudents(teacherId), assignments: getTeacherAssignments(teacherId) }),
+                connectStudent: async (teacherId, learnerId) => connectStudent(teacherId, learnerId),
+                disconnectStudent: async (teacherId, learnerId) => disconnectStudent(teacherId, learnerId),
+                createAssignment: async (teacherId, learnerId, resourceType, resourceId) => createAssignment(teacherId, learnerId, resourceType, resourceId),
+                deleteAssignment: async (teacherId, assignmentId) => deleteAssignment(teacherId, assignmentId),
+                listAssignments: async (userId, role) => role === "teacher" ? getTeacherAssignments(userId) : getLearnerAssignments(userId),
+            },
+            resources: {
+                hasExercise: async (id) => (await getAllExercises()).some((exercise) => exercise.id === id),
+                hasTab: async (id) => {
+                    try {
+                        await checkTabExists(id);
+                        return true;
+                    } catch {
+                        return false;
+                    }
+                },
+            },
+            exercises: {
+                list: getAllExercises,
+                create: async (input) => await createExercise(input.alphaTex),
+                update: async (id, input) => await updateExercise(id, input.alphaTex),
+                setFavorite: updateExerciseFav,
+                delete: deleteExercise,
+            },
+            tabs: { list: getAllTabs },
+            settings: {
+                get: async (userId) => (await kv.get(["user_setting", userId])).value,
+                set: async (userId, value) => {
+                    await kv.set(["user_setting", userId], value);
+                },
+            },
+            tabDetail: {
+                showOpenButtons: Deno.build.standalone && Deno.build.os === "windows",
+                showYoutubeSuggestions: Boolean(Deno.env.get("YATTEE_USERNAME") && Deno.env.get("YATTEE_PASSWORD")),
+                get: async (id) => {
+                    const config = await getConfigJSON(id);
+                    if (!config) throw new Error("Config.json not found");
+                    const fixed = await fixMissingTab(config);
+                    return { tab: fixed.tab, audioList: fixed.audio, youtubeList: fixed.youtube };
+                },
+                getLocalPath: async (id) => getTabFullFilePath(await getTab(id)),
+            },
+            tabMutations: {
+                update: async (id, input) => await updateTab(await getTab(id), input),
+                setFavorite: async (id, fav) => await updateTabFav(await getTab(id), { fav }),
+            },
+        });
 
     mountIdentityRoutes(app as unknown as IdentityRouteApp, sharedDependencies);
     mountTeachingRoutes(app as unknown as IdentityRouteApp, sharedDependencies);
@@ -400,6 +413,56 @@ export async function main() {
             });
 
             return c.json({ ok: true, id });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    app.post("/api/tab/:id/edit-session", async (c) => {
+        try {
+            const user = await getCurrentUser(c);
+            if (user.role !== "teacher") throw new Error("Teacher access required");
+            const tab = await getTab(c.req.param("id"));
+            const editToken = await createTabEditSession(tab.id, user.id, getTabFilePath(tab));
+            return c.json({ ok: true, editToken });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    app.put("/api/tab/:id/edit-session/:token", async (c) => {
+        try {
+            const user = await getCurrentUser(c);
+            if (user.role !== "teacher") throw new Error("Teacher access required");
+            await updateTabEditSession(c.req.param("id"), c.req.param("token"), user.id, new Uint8Array(await c.req.raw.arrayBuffer()));
+            return c.json({ ok: true });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    app.delete("/api/tab/:id/edit-session/:token", async (c) => {
+        try {
+            const user = await getCurrentUser(c);
+            if (user.role !== "teacher") throw new Error("Teacher access required");
+            await discardTabEditSession(c.req.param("id"), c.req.param("token"), user.id);
+            return c.json({ ok: true });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    app.post("/api/tab/:id/edit-session/:token/save", async (c) => {
+        try {
+            const user = await getCurrentUser(c);
+            if (user.role !== "teacher") throw new Error("Teacher access required");
+            const id = c.req.param("id");
+            const token = c.req.param("token");
+            const tab = await getTab(id);
+            const draft = await readTabEditSession(id, token, user.id);
+            await replaceTab(tab, draft, "gp", "edited.gp");
+            await discardTabEditSession(id, token, user.id);
+            return c.json({ ok: true });
         } catch (e) {
             return generalError(c, e);
         }
@@ -685,6 +748,7 @@ export async function main() {
 
             // Unfortunately AlphaTab does not support cookie auth, we need a short lived temp token to auth via query param
             const tempToken = c.req.query("tempToken");
+            let authenticatedUserId: string | undefined;
 
             // Check kv for temp token
             if (tempToken) {
@@ -700,11 +764,12 @@ export async function main() {
                 // Delete the token after use
                 await kv.delete(["temp_token", tempToken]);
             } else {
-                await checkLogin(c);
+                authenticatedUserId = (await getCurrentSession(c)).user.id;
             }
 
             const tab = await getTab(id);
-            const filePath = getTabFilePath(tab);
+            const editToken = c.req.query("editToken");
+            const filePath = editToken ? getTabEditSessionPath(id, editToken, authenticatedUserId) : getTabFilePath(tab);
 
             // Check if file exists
             if (!(await fs.exists(filePath))) {

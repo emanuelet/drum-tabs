@@ -10,6 +10,8 @@ import TextTabPlayer from "../components/TextTabPlayer.vue";
 import { applyScoreColors, getStaveProfile, overrideHiddenStaves } from "../composables/alphaTabRenderer.js";
 import { countIn } from "../count-in.ts";
 import { metronome } from "../metronome.ts";
+import DrumNoteEditor from "../components/DrumNoteEditor.vue";
+import { beatAddress, getSupportedDrumPitches, replaceDrumNotes, resolveBeat } from "../drum-editor.ts";
 
 const alphaTab = await import("@coderline/alphatab");
 const { ScrollMode, StaveProfile } = alphaTab;
@@ -19,7 +21,7 @@ const syncOffsetYoutubeActionBuffer = new ActionBuffer(200);
 const syncOffsetAudioActionBuffer = new ActionBuffer(200);
 
 export default defineComponent({
-    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, TextTabPlayer },
+    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, TextTabPlayer, DrumNoteEditor },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -96,6 +98,12 @@ export default defineComponent({
             toolbarAutoHide: false,
             isTextTab: false,
             showDrumNotation: false,
+            userRole: "learner",
+            drumEditSessionToken: null,
+            drumEditDirty: false,
+            editMode: false,
+            selectedDrumBeat: null,
+            savingDrumEdits: false,
         };
     },
     computed: {
@@ -124,6 +132,12 @@ export default defineComponent({
             if (this.currentAudio.startsWith("youtube-")) return "Youtube";
             if (this.currentAudio.startsWith("audio-")) return "Audio";
             return "Audio";
+        },
+        canEditDrums() {
+            return this.ready && this.userRole === "teacher" && this.isDrum() && !this.isTextTab;
+        },
+        hasUnsavedDrumEdits() {
+            return this.drumEditDirty;
         },
     },
 
@@ -348,6 +362,10 @@ export default defineComponent({
     // Mounted
     async mounted() {
         this.isLoggedIn = await isLoggedIn();
+        if (this.isLoggedIn) {
+            const me = await fetch(baseURL + "/api/me", { credentials: "include" }).then((res) => res.ok ? res.json() : null);
+            this.userRole = me?.user?.role || "learner";
+        }
         this.setting = getSetting();
         this.toolbarHidden = this.setting.toolbarAutoHide;
         this.tabID = this.$route.params.id;
@@ -613,7 +631,9 @@ export default defineComponent({
         },
 
         getFileURL(tempToken) {
-            return baseURL + `/api/tab/${this.tabID}/file?tempToken=${tempToken}`;
+            const params = new URLSearchParams({ tempToken });
+            if (this.drumEditSessionToken) params.set("editToken", this.drumEditSessionToken);
+            return baseURL + `/api/tab/${this.tabID}/file?${params}`;
         },
 
         async getTempToken() {
@@ -733,6 +753,10 @@ export default defineComponent({
                 });
 
                 this.api.beatMouseDown.on((beat) => {
+                    if (this.editMode && this.canEditDrums) {
+                        this.selectDrumBeat(beat);
+                        return;
+                    }
                     this.seekDownBeat = this.getBeatKey(beat);
                 });
                 this.api.beatMouseUp.on((beat) => {
@@ -865,6 +889,7 @@ export default defineComponent({
             this.isCountingIn = false;
             metronome.setEnabled(false);
             this.seekDownBeat = null;
+            this.selectedDrumBeat = null;
         },
 
         simpleSync(offset) {
@@ -1559,6 +1584,90 @@ export default defineComponent({
         edit() {
             this.$router.push(`/tab/${this.tabID}/edit/info`);
         },
+        async ensureDrumEditSession() {
+            if (this.drumEditSessionToken) return;
+            const response = await fetch(baseURL + `/api/tab/${this.tabID}/edit-session`, { method: "POST", credentials: "include" });
+            await checkFetch(response);
+            this.drumEditSessionToken = (await response.json()).editToken;
+            this.drumEditDirty = false;
+        },
+        async toggleDrumEditMode() {
+            if (!this.editMode) await this.ensureDrumEditSession();
+            this.editMode = !this.editMode;
+            this.selectedDrumBeat = null;
+        },
+        selectDrumBeat(beat) {
+            this.pause();
+            const modelBeat = beat?.beat ?? beat;
+            const address = beatAddress(modelBeat);
+            if (!address || address.trackIndex !== this.selectedTrack) return;
+            this.selectedDrumBeat = { address, pitches: getSupportedDrumPitches(modelBeat) };
+        },
+        onScoreMouseDown(event) {
+            if (!this.editMode || !this.canEditDrums || event.button !== 0) return;
+            const surface = this.api?.canvasElement?.element;
+            const lookup = this.api?.renderer?.boundsLookup;
+            if (!surface || !lookup) return;
+            const rect = surface.getBoundingClientRect();
+            const beat = lookup.getBeatAtPos(event.pageX - rect.left - window.pageXOffset, event.pageY - rect.top - window.pageYOffset);
+            if (beat) this.selectDrumBeat(beat);
+        },
+        async updateDrumPitches(pitches) {
+            if (!this.selectedDrumBeat) return;
+            const { address } = this.selectedDrumBeat;
+            const beat = resolveBeat(this.api.score, address);
+            if (!beat) return;
+            replaceDrumNotes(beat, pitches, alphaTab);
+            this.selectedDrumBeat = { address, pitches };
+            this.api.renderTracks([this.api.score.tracks[this.selectedTrack]]);
+            this.drumEditDirty = true;
+            await this.persistDrumEditDraft();
+        },
+        async persistDrumEditDraft() {
+            this.savingDrumEdits = true;
+            try {
+                const settings = new alphaTab.Settings();
+                this.api.score.finish(settings);
+                const bytes = new alphaTab.exporter.Gp7Exporter().export(this.api.score, settings);
+                const response = await fetch(baseURL + `/api/tab/${this.tabID}/edit-session/${this.drumEditSessionToken}`, {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/octet-stream" },
+                    body: bytes,
+                });
+                await checkFetch(response);
+            } catch (error) {
+                notify({ text: error.message || "Failed to save working copy", type: "error" });
+            } finally {
+                this.savingDrumEdits = false;
+            }
+        },
+        async saveDrumEdits() {
+            if (!this.drumEditDirty || this.savingDrumEdits) return;
+            this.savingDrumEdits = true;
+            try {
+                const response = await fetch(baseURL + `/api/tab/${this.tabID}/edit-session/${this.drumEditSessionToken}/save`, { method: "POST", credentials: "include" });
+                await checkFetch(response);
+                this.drumEditSessionToken = null;
+                this.drumEditDirty = false;
+                this.selectedDrumBeat = null;
+                await this.load(this.selectedTrack);
+                notify({ text: "Drum changes saved", type: "success" });
+            } catch (error) {
+                notify({ text: error.message || "Failed to save drum edits", type: "error" });
+            } finally {
+                this.savingDrumEdits = false;
+            }
+        },
+        async discardDrumEdits() {
+            if (!this.drumEditSessionToken) return;
+            await fetch(baseURL + `/api/tab/${this.tabID}/edit-session/${this.drumEditSessionToken}`, { method: "DELETE", credentials: "include" });
+            this.drumEditSessionToken = null;
+            this.drumEditDirty = false;
+            this.editMode = false;
+            this.selectedDrumBeat = null;
+            await this.load(this.selectedTrack);
+        },
 
         hasBackingTrack() {
             return !!this.api.score.backingTrack;
@@ -1689,7 +1798,9 @@ export default defineComponent({
         <div class="key-signature badge bg-secondary" v-if="keySignature && setting.showKeySignature">
             {{ keySignature }}
         </div>
-        <div ref="bassTabContainer" v-pre></div>
+        <div ref="bassTabContainer" v-pre @mousedown.capture="onScoreMouseDown"></div>
+        <DrumNoteEditor v-if="selectedDrumBeat" :address="selectedDrumBeat.address" :pitches="selectedDrumBeat.pitches" :dirty="hasUnsavedDrumEdits" :saving="savingDrumEdits"
+            @update-pitches="updateDrumPitches" @save="saveDrumEdits" @discard="discardDrumEdits" @close="selectedDrumBeat = null" />
 
         <!-- Just add a margin, don't let youtube player overlay the tab -->
         <div :class='{ "yt-margin": currentAudio.startsWith(`youtube-`) }'></div>
@@ -1786,7 +1897,11 @@ export default defineComponent({
                 </div>
 
                 <div class="btn-edit" v-if="isLoggedIn">
-                    <button class="btn btn-secondary" @click="edit()">
+                    <button v-if="canEditDrums" class="btn btn-secondary" :class="{ active: editMode }" @click="toggleDrumEditMode">
+                        <font-awesome-icon :icon='["fas", "drum"]' />
+                        {{ editMode ? "Stop editing" : "Edit drums" }}
+                    </button>
+                    <button v-else class="btn btn-secondary" @click="edit()">
                         <font-awesome-icon :icon='["fas", "pen"]' />
                         Edit
                     </button>
