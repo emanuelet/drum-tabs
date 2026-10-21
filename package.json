@@ -1,6 +1,6 @@
 {
     "name": "drum-tabs",
-    "version": "1.9.1",
+    "version": "1.10.0",
     "private": true,
     "type": "module",
     "packageManager": "pnpm@12.14.0",
@@ -25,7 +25,7 @@
         "cloud-dev": "pnpm build && pnpm cloud-migrate-local && pnpm --filter drum-tabs-cloud dev",
         "cloud-migrate-local": "pnpm --filter drum-tabs-cloud exec wrangler --config ../wrangler.dev.jsonc d1 migrations apply drum-tabs --local",
         "cloud-deploy-dry-run": "pnpm build && pnpm --filter drum-tabs-cloud exec wrangler --config ../wrangler.local.jsonc deploy --dry-run",
-        "cloud-deploy": "pnpm --filter drum-tabs-cloud deploy"
+        "cloud-deploy": "pnpm --filter drum-tabs-cloud run deploy"
     },
     "dependencies": {
         "@coderline/alphatab": "1.8.4",
