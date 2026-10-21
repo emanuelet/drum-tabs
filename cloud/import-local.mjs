@@ -3,6 +3,10 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const wrangler = fileURLToPath(import.meta.resolve("wrangler/bin/wrangler.js"));
+const config = fileURLToPath(new URL("../wrangler.local.jsonc", import.meta.url));
 
 const [dataDirectory, databaseName, bucketName] = process.argv.slice(2);
 
@@ -12,7 +16,7 @@ if (!dataDirectory || !databaseName || !bucketName) {
 
 const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const run = (args) => {
-    const result = spawnSync("npx", ["wrangler", ...args], { stdio: "inherit" });
+    const result = spawnSync(process.execPath, [wrangler, "--config", config, ...args], { stdio: "inherit" });
     if (result.status !== 0) throw new Error(`wrangler ${args.slice(0, 3).join(" ")} failed`);
 };
 

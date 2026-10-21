@@ -1,5 +1,5 @@
-import * as fs from "@std/fs";
-import * as path from "@std/path";
+import * as fs from "./fs.ts";
+import * as path from "node:path";
 import * as z from "zod";
 import { db } from "./db.ts";
 import { dataDir } from "./util.ts";
@@ -139,7 +139,7 @@ async function initializeExerciseStore() {
     const row = db.prepare("SELECT COUNT(*) AS count FROM exercise").get() as { count: number };
     if (row.count > 0) return;
 
-    const exercises = await fs.exists(exerciseFilePath) ? ExerciseListSchema.parse(JSON.parse(await Deno.readTextFile(exerciseFilePath))) : starterExercises;
+    const exercises = await fs.exists(exerciseFilePath) ? ExerciseListSchema.parse(JSON.parse(await fs.readTextFile(exerciseFilePath))) : starterExercises;
     const insert = db.prepare(
         "INSERT INTO exercise (id, title, subtitle, tempo, alpha_tex, is_fav, created_at, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );

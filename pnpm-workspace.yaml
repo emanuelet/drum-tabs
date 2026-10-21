@@ -1,0 +1,19 @@
+packages:
+  - frontend
+  - cloud
+
+catalog:
+  '@types/node': ^24.0.0
+  better-auth: ^1.7.5
+  typescript: ~7.0.2
+  vitest: ^5.0.1
+  zod: ^4.6.5
+
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: true
+  workerd: true
+
+permissions:
+  varlock:
+    skills: true

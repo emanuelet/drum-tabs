@@ -1,4 +1,3 @@
-// deno-lint-ignore-file no-explicit-any no-window no-window-prefix -- browser-context test helpers mimic YouTube's untyped iframe API.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { AUDIO_FILENAME, openTab, TAB_ID, waitForDemoTab, YOUTUBE_VIDEO_ID } from "./helpers.ts";
 
@@ -155,6 +154,7 @@ test("delays external-audio playback for the count-in", async ({ page }) => {
         };
     });
     await openTab(page, `audio-${AUDIO_FILENAME}`);
+    await page.getByRole("button", { name: "More controls" }).click();
     await page.getByRole("button", { name: "Count in" }).click();
     const startedAt = await page.evaluate(() => performance.now());
     await page.getByRole("button", { name: "Play" }).click();
@@ -175,7 +175,7 @@ test("shows a long or short track name before its MIDI fallback", async ({ page 
 
 test("formats BPM with two decimal places", async ({ page }) => {
     await openTab(page);
-    await page.getByRole("button", { name: /Speed:/ }).click();
+    await page.locator(".speed-selector > button").click();
 
     const bpmInput = page.getByRole("spinbutton", { name: "BPM" });
     await bpmInput.fill("96.127");
@@ -305,7 +305,7 @@ test("edits advanced YouTube sync points from the player", async ({ page }) => {
     await expect(player.getByRole("button", { name: "Bar 17" })).toBeVisible();
 
     await player.getByRole("button", { name: "Bar 1: 0.000s" }).click();
-    await expect(player.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+    await expect(player.getByRole("button", { name: "Update", exact: true })).toBeVisible();
     await expect(player.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
     await expect(page.locator(".youtube-sync-tab-marker.selected")).toHaveCount(1);
 
@@ -335,7 +335,7 @@ test("edits advanced YouTube sync points from the player", async ({ page }) => {
     await expect(page.locator(".youtube-sync-tab-marker.selected")).toHaveCount(1);
 
     await inputs.nth(1).fill("13");
-    await player.getByRole("button", { name: "Edit", exact: true }).click();
+    await player.getByRole("button", { name: "Update", exact: true }).click();
     await expect(page.getByText("Updated sync point for bar 5.")).toBeVisible();
 
     await player.getByRole("button", { name: "Delete", exact: true }).click();

@@ -1,0 +1,50 @@
+{
+    "name": "drum-tabs",
+    "version": "1.9.1",
+    "private": true,
+    "type": "module",
+    "packageManager": "pnpm@12.14.0",
+    "engines": { "node": ">=24.16.0 <25" },
+    "scripts": {
+        "start": "varlock run -- tsx backend/main.ts",
+        "setup": "pnpm install && pnpm build",
+        "dev": "pnpm build && concurrently -k -r \"wait-on tcp:47777 && pnpm frontend-dev\" \"pnpm backend-dev\"",
+        "frontend-dev": "pnpm --filter its-mytabs-frontend dev-frontend",
+        "backend-dev": "varlock run --path ./ --path .env.development -- tsx watch backend/main.ts",
+        "build": "pnpm --filter its-mytabs-frontend build",
+        "build-frontend": "pnpm build",
+        "start-with-build": "pnpm build && pnpm start",
+        "build-docker": "varlock run -- tsx extra/build-docker.ts",
+        "mcp": "varlock run --no-redact-stdout --inject vars -- tsx backend/mcp.ts",
+        "env-check": "varlock load",
+        "test": "vitest run",
+        "e2e": "pnpm --filter its-mytabs-frontend exec playwright test",
+        "check": "tsc --noEmit && pnpm cloud-typecheck",
+        "cloud-typecheck": "pnpm --filter drum-tabs-cloud typecheck",
+        "cloud-test": "vitest run cloud",
+        "cloud-dev": "pnpm build && pnpm cloud-migrate-local && pnpm --filter drum-tabs-cloud dev",
+        "cloud-migrate-local": "pnpm --filter drum-tabs-cloud exec wrangler --config ../wrangler.dev.jsonc d1 migrations apply drum-tabs --local",
+        "cloud-deploy-dry-run": "pnpm build && pnpm --filter drum-tabs-cloud exec wrangler --config ../wrangler.local.jsonc deploy --dry-run",
+        "cloud-deploy": "pnpm --filter drum-tabs-cloud deploy"
+    },
+    "dependencies": {
+        "@coderline/alphatab": "1.8.4",
+        "@hono/node-server": "~2.1.5",
+        "@modelcontextprotocol/server": "^2.3.1",
+        "better-auth": "catalog:",
+        "cheerio": "~1.2.0",
+        "hono": "^4.13.13",
+        "sanitize-filename": "~1.6.4",
+        "tsx": "^4.23.15",
+        "varlock": "^1.23.0",
+        "zod": "catalog:"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "concurrently": "^10.0.0",
+        "@modelcontextprotocol/client": "^2.3.1",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+        "wait-on": "^9.5.1"
+    }
+}

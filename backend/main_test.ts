@@ -1,12 +1,14 @@
-import { assertEquals, assertExists } from "jsr:@std/assert@^1.0.17";
-import * as fs from "@std/fs";
-import * as path from "@std/path";
+import { test, afterAll } from "vitest";
+import { assertEquals, assertExists } from "../test/assert.ts";
+import * as fs from "./fs.ts";
+import * as path from "node:path";
 
 async function setupTest() {
     // Set up temporary directory for tests
-    const tempDir = await Deno.makeTempDir();
-    Deno.env.set("DATA_DIR", tempDir);
-    Deno.env.set("MYTABS_PORT", Deno.env.get("MYTABS_TEST_PORT") || "47778");
+    const tempDir = await fs.makeTempDir();
+    process.env.DATA_DIR = tempDir;
+    process.env.MYTABS_PORT = process.env.MYTABS_TEST_PORT || "47778";
+    process.env.MYTABS_LAUNCH_BROWSER = "false";
     return tempDir;
 }
 
@@ -16,7 +18,8 @@ const tempDir = await setupTest();
 const distDir = path.join("./", "dist");
 await fs.ensureDir(distDir);
 const indexPath = path.join(distDir, "index.html");
-await Deno.writeTextFile(indexPath, "<html><head></head><body>test</body></html>");
+const createdIndex = !await fs.exists(indexPath);
+if (createdIndex) await fs.writeTextFile(indexPath, "<html><head></head><body>test</body></html>");
 
 // Now import functions after env setup
 const { createTab, addAudio, getConfigJSON, updateConfigJSON } = await import("./tab.ts");
@@ -27,13 +30,9 @@ await main();
 // Wait a moment for server to be ready
 await new Promise((res) => setTimeout(res, 5000));
 
-const baseURL = `http://127.0.0.1:${Deno.env.get("MYTABS_PORT")}`;
+const baseURL = `http://127.0.0.1:${process.env.MYTABS_PORT}`;
 
-Deno.test({
-    name: "private tab endpoints require authentication (HTTP)",
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: async () => {
+test("private tab endpoints require authentication (HTTP)", async () => {
         // Create a private tab using internal API
         const tabData = new Uint8Array([200, 201, 202]);
         const id = await createTab(tabData, "gp", "Private Test", "Private Artist", "private.gp");
@@ -69,14 +68,9 @@ Deno.test({
         const res3 = await fetch(`${baseURL}/api/tab/${encodeURIComponent(id)}/file`, { method: "GET" });
         const j3 = await res3.json();
         assertEquals(res3.status, 400);
-    },
 });
 
-Deno.test({
-    name: "public tab endpoints accessible (HTTP)",
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: async () => {
+test("public tab endpoints accessible (HTTP)", async () => {
         // Create a tab and make it public
         const tabData = new Uint8Array([220, 221, 222]);
         const id = await createTab(tabData, "gp", "Public Test", "Public Artist", "public.gp");
@@ -117,14 +111,9 @@ Deno.test({
         assertEquals(resFile.status, 200);
         // close it
         await resFile.body?.cancel();
-    },
 });
 
-Deno.test({
-    name: "logged-in user can access private resources (HTTP)",
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: async () => {
+test("logged-in user can access private resources (HTTP)", async () => {
         // Register a new user
         const signupRes = await fetch(`${baseURL}/api/register`, {
             method: "POST",
@@ -204,14 +193,9 @@ Deno.test({
         assertExists(importedConfig);
         assertEquals(importedConfig.tab.filename.endsWith(".gp"), true);
         assertEquals(importedConfig.tab.originalFilename, "drum-tab.gp");
-    },
 });
 
-Deno.test({
-    name: "teachers connect learners and assign tabs and exercises",
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: async () => {
+test("teachers connect learners and assign tabs and exercises", async () => {
         async function registerAndSignIn(email: string, name: string, role: "teacher" | "learner") {
             const register = await fetch(`${baseURL}/api/register`, {
                 method: "POST",
@@ -298,7 +282,7 @@ Deno.test({
         });
         assertEquals(forbiddenAssignment.status, 400);
 
-        Deno.env.set("MYTABS_DISABLE_SIGN_UP", "true");
+        process.env.MYTABS_DISABLE_SIGN_UP = "true";
         try {
             const blockedRegistration = await fetch(`${baseURL}/api/register`, {
                 method: "POST",
@@ -307,21 +291,22 @@ Deno.test({
             });
             assertEquals(blockedRegistration.status, 403);
         } finally {
-            Deno.env.delete("MYTABS_DISABLE_SIGN_UP");
+            delete process.env.MYTABS_DISABLE_SIGN_UP;
         }
-    },
 });
 
-Deno.test.afterAll(async () => {
+afterAll(async () => {
     closeServer();
 
     try {
-        await Deno.remove(indexPath);
-        await Deno.remove(distDir);
+        if (createdIndex) {
+            await fs.remove(indexPath);
+            await fs.remove(distDir);
+        }
     } catch {
         // ignore
     }
 
     await fs.emptyDir(tempDir);
-    await Deno.remove(tempDir);
+    await fs.remove(tempDir);
 });

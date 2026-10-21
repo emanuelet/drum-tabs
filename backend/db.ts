@@ -1,8 +1,9 @@
-import * as fs from "@std/fs";
+import * as fs from "./fs.ts";
+import { LocalStore } from "./local-store.ts";
+import { readLegacyEntries } from "./legacy-kv.ts";
 import { DatabaseSync } from "node:sqlite";
-import * as path from "@std/path";
+import * as path from "node:path";
 import { dataDir, getSourceDir, isDemoMode, tabDir } from "./util.ts";
-import { getNextTabID } from "./tab.ts";
 import { AudioDataSchema, ConfigJSONSchema, TabInfoSchema, YoutubeSchema } from "./zod.ts";
 import { UserRole, UserRoleSchema } from "./zod.ts";
 
@@ -12,11 +13,21 @@ let isInitDatabase = false;
 
 if (!await fs.exists(dbPath)) {
     isInitDatabase = true;
-    await Deno.copyFile(path.join(getSourceDir(), "./extra/config-template.db"), dbPath);
+    await fs.copyFile(path.join(getSourceDir(), "./extra/config-template.db"), dbPath);
 }
 
 export const db = new DatabaseSync(dbPath);
-export const kv = await Deno.openKv(dbPath);
+db.exec("PRAGMA busy_timeout = 5000");
+export const localStore = new LocalStore(db);
+
+export async function getNextTabID(): Promise<number> {
+    while (true) {
+        const next = localStore.nextTabID();
+        if (!await fs.exists(path.join(tabDir, next.toString()))) {
+            return next;
+        }
+    }
+}
 
 export interface Learner {
     id: string;
@@ -63,10 +74,10 @@ export async function addDemoTab() {
         const demoTabPath = path.join(getSourceDir(), "./extra/demo-tab.gp");
         const id = await getNextTabID();
         const dir = path.join(tabDir, id.toString());
-        await Deno.mkdir(dir);
+        await fs.mkdir(dir);
 
         // Copy demo tab file
-        await Deno.copyFile(demoTabPath, path.join(dir, "tab.gp"));
+        await fs.copyFile(demoTabPath, path.join(dir, "tab.gp"));
 
         // Create config.json with the new structure
         const configJson = ConfigJSONSchema.parse({
@@ -92,9 +103,9 @@ export async function addDemoTab() {
         });
 
         const configPath = path.join(dir, "config.json");
-        await Deno.writeTextFile(configPath, JSON.stringify(configJson, null, 2));
+        await fs.writeTextFile(configPath, JSON.stringify(configJson, null, 2));
     } catch (e) {
-        console.log("Skip: Failed to add demo tab:", e);
+        console.error("Skip: Failed to add demo tab:", e);
     }
 }
 
@@ -134,12 +145,13 @@ export async function migrate() {
     let skippedCount = 0;
     let hasRecord = false;
 
-    const tabIter = kv.list({ prefix: ["tab"] });
+    const legacyEntries = readLegacyEntries(db);
+    const tabIter = legacyEntries.filter((entry) => entry.key[0] === "tab");
 
     for await (const entry of tabIter) {
         if (!hasRecord) {
             hasRecord = true;
-            console.log("Starting migration from KV to config.json...");
+            console.error("Starting migration from KV to config.json...");
         }
 
         try {
@@ -156,14 +168,14 @@ export async function migrate() {
 
             // Skip if config.json already exists
             if (await fs.exists(configPath)) {
-                console.log(`Skipping tab ${id}: config.json already exists`);
+                console.error(`Skipping tab ${id}: config.json already exists`);
                 skippedCount++;
                 continue;
             }
 
             // Skip if directory doesn't exist
             if (!await fs.exists(tabDirPath)) {
-                console.log(`Skipping tab ${id}: directory doesn't exist`);
+                console.error(`Skipping tab ${id}: directory doesn't exist`);
                 skippedCount++;
                 continue;
             }
@@ -177,7 +189,7 @@ export async function migrate() {
 
             // Get youtube entries for this tab
             const youtubeList: ReturnType<typeof YoutubeSchema.parse>[] = [];
-            const youtubeIter = kv.list({ prefix: ["youtube", oldId] });
+            const youtubeIter = legacyEntries.filter((entry) => entry.key[0] === "youtube" && entry.key[1] === oldId);
             for await (const ytEntry of youtubeIter) {
                 try {
                     const ytData = ytEntry.value as Record<string, unknown>;
@@ -189,7 +201,7 @@ export async function migrate() {
 
             // Get audio entries for this tab
             const audioList: ReturnType<typeof AudioDataSchema.parse>[] = [];
-            const audioIter = kv.list({ prefix: ["audio", oldId] });
+            const audioIter = legacyEntries.filter((entry) => entry.key[0] === "audio" && entry.key[1] === oldId);
             for await (const audioEntry of audioIter) {
                 try {
                     const audioData = audioEntry.value as Record<string, unknown>;
@@ -206,17 +218,10 @@ export async function migrate() {
                 youtube: youtubeList,
             });
 
-            await Deno.writeTextFile(configPath, JSON.stringify(configJson, null, 2));
-            console.log(`Migrated tab ${id}: ${tab.title} (${youtubeList.length} youtube, ${audioList.length} audio)`);
+            await fs.writeTextFile(configPath, JSON.stringify(configJson, null, 2));
+            console.error(`Migrated tab ${id}: ${tab.title} (${youtubeList.length} youtube, ${audioList.length} audio)`);
 
-            // Delete old KV records
-            await kv.delete(["tab", oldId]);
-            for await (const ytEntry of kv.list({ prefix: ["youtube", oldId] })) {
-                await kv.delete(ytEntry.key);
-            }
-            for await (const audioEntry of kv.list({ prefix: ["audio", oldId] })) {
-                await kv.delete(audioEntry.key);
-            }
+            // Keep legacy rows as a backup. Existing config.json files are skipped on reruns.
 
             migratedCount++;
         } catch (e) {
@@ -228,7 +233,7 @@ export async function migrate() {
         return;
     }
 
-    console.log(`Migration complete: ${migratedCount} migrated, ${skippedCount} skipped`);
+    console.error(`Migration complete: ${migratedCount} migrated, ${skippedCount} skipped`);
 }
 
 export function setUserRole(userId: string, role: UserRole) {

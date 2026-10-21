@@ -1,12 +1,12 @@
 import { betterAuth } from "better-auth";
 import { db, getUserRole, hasUser } from "./db.ts";
-import * as fs from "@std/fs";
+import * as fs from "./fs.ts";
 import { randomBytes } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { devOriginList } from "./util.ts";
-import * as path from "@std/path";
+import * as path from "node:path";
 import { dataDir } from "./util.ts";
-import { Context } from "@hono/hono";
+import { Context } from "hono";
 import { UserRole } from "./zod.ts";
 
 const configJSONPath = path.join(dataDir, "config.json");
@@ -25,7 +25,7 @@ export const auth = betterAuth({
 
 async function getSecretKey() {
     // Read AUTH_SECRET
-    let secret = Deno.env.get("AUTH_SECRET");
+    let secret = process.env.AUTH_SECRET;
 
     if (secret) {
         return secret;
@@ -33,7 +33,7 @@ async function getSecretKey() {
 
     // Read config.json
     if (await fs.exists(configJSONPath)) {
-        const configText = await Deno.readTextFile(configJSONPath);
+        const configText = await fs.readTextFile(configJSONPath);
         const config = JSON.parse(configText);
         if (config.authSecret) {
             return config.authSecret;
@@ -47,7 +47,7 @@ async function getSecretKey() {
     let config = {
         authSecret: secret,
     };
-    await Deno.writeTextFile(configJSONPath, JSON.stringify(config, null, 4));
+    await fs.writeTextFile(configJSONPath, JSON.stringify(config, null, 4));
 
     return secret;
 }
@@ -57,7 +57,7 @@ export function isFinishSetup() {
 }
 
 export function isDisableSignUp() {
-    return Deno.env.get("MYTABS_DISABLE_SIGN_UP") === "true";
+    return process.env.MYTABS_DISABLE_SIGN_UP === "true";
 }
 
 export function disableSignUp() {

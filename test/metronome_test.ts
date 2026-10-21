@@ -1,6 +1,7 @@
 import { createMetronome } from "../frontend/src/metronome.ts";
+import { test } from "vitest";
 
-Deno.test("metronome plays timing events only while enabled", () => {
+test("metronome plays timing events only while enabled", () => {
     const accents: boolean[] = [];
     const metronome = createMetronome((accent) => accents.push(accent));
     const events = [
@@ -27,7 +28,7 @@ Deno.test("metronome plays timing events only while enabled", () => {
     }
 });
 
-Deno.test("metronome audio failures do not interrupt later timing events", () => {
+test("metronome audio failures do not interrupt later timing events", () => {
     let attempts = 0;
     const metronome = createMetronome(() => {
         attempts++;

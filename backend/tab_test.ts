@@ -1,14 +1,15 @@
-// "deno task test" to run this test
+// Run with `pnpm test`.
 
-import { assertEquals, assertExists, assertRejects, assertThrows } from "jsr:@std/assert@^1.0.17";
-import * as fs from "@std/fs";
-import * as path from "@std/path";
+import { test, afterAll } from "vitest";
+import { assertEquals, assertExists, assertRejects, assertThrows } from "../test/assert.ts";
+import * as fs from "./fs.ts";
+import * as path from "node:path";
 
 async function setupTest() {
     // Set up temporary directory for tests
-    const tempDir = await Deno.makeTempDir();
-    Deno.env.set("DATA_DIR", tempDir);
-    Deno.env.set("MYTABS_PORT", "47778");
+    const tempDir = await fs.makeTempDir();
+    process.env.DATA_DIR = tempDir;
+    process.env.MYTABS_PORT = "47778";
     return tempDir;
 }
 
@@ -34,15 +35,15 @@ const {
     updateYoutube,
     removeYoutube,
 } = await import("./tab.ts");
-const { db, kv } = await import("./db.ts");
+const { db } = await import("./db.ts");
 
-Deno.test("tabExists - non-existent tab", async () => {
+test("tabExists - non-existent tab", async () => {
     console.log("Running test: tabExists - non-existent tab");
     const exists = await tabExists("nonexistent");
     assertEquals(exists, false);
 });
 
-Deno.test("createTab and getTab", async () => {
+test("createTab and getTab", async () => {
     const tabData = new Uint8Array([1, 2, 3]);
     const id = await createTab(tabData, "gp", "Test Title", "Test Artist", "test.gp");
 
@@ -54,7 +55,7 @@ Deno.test("createTab and getTab", async () => {
     assertEquals(tab.originalFilename, "test.gp");
 });
 
-Deno.test("getTab - path traversal protection", async () => {
+test("getTab - path traversal protection", async () => {
     assertRejects(
         async () => {
             await getTab("../invalid");
@@ -72,7 +73,7 @@ Deno.test("getTab - path traversal protection", async () => {
     );
 });
 
-Deno.test("tabExists - existing tab", async () => {
+test("tabExists - existing tab", async () => {
     const tabData = new Uint8Array([4, 5, 6]);
     const id = await createTab(tabData, "gpx", "Another Title", "Another Artist", "another.gpx");
 
@@ -80,7 +81,7 @@ Deno.test("tabExists - existing tab", async () => {
     assertEquals(exists, true);
 });
 
-Deno.test("getConfigJSON - existing tab", async () => {
+test("getConfigJSON - existing tab", async () => {
     const tabData = new Uint8Array([7, 8, 9]);
     const id = await createTab(tabData, "gp", "Config Test", "Config Artist", "config.gp");
 
@@ -91,7 +92,7 @@ Deno.test("getConfigJSON - existing tab", async () => {
     assertEquals(config!.youtube.length, 0);
 });
 
-Deno.test("updateConfigJSON - queuing", async () => {
+test("updateConfigJSON - queuing", async () => {
     const tabData = new Uint8Array([13, 14, 15]);
     const id = await createTab(tabData, "gp", "Queue Test", "Queue Artist", "queue.gp");
 
@@ -113,7 +114,7 @@ Deno.test("updateConfigJSON - queuing", async () => {
     assertEquals(tab.title, "Queue Test0123456789");
 });
 
-Deno.test("deleteTab", async () => {
+test("deleteTab", async () => {
     const tabData = new Uint8Array([10, 11, 12]);
     const id = await createTab(tabData, "gp", "Delete Test", "Delete Artist", "delete.gp");
 
@@ -129,7 +130,7 @@ Deno.test("deleteTab", async () => {
     assertEquals(exists, false);
 });
 
-Deno.test("getConfigJSONPath", () => {
+test("getConfigJSONPath", () => {
     const expectedPath = path.join(tempDir, "tabs", "123", "config.json");
     const actualPath = getConfigJSONPath("123");
     assertEquals(actualPath, expectedPath);
@@ -144,7 +145,7 @@ Deno.test("getConfigJSONPath", () => {
     );
 });
 
-Deno.test("getAllTabs", async () => {
+test("getAllTabs", async () => {
     // Create multiple tabs
     const tabData1 = new Uint8Array([16, 17, 18]);
     const id1 = await createTab(tabData1, "gp", "Tab 1", "Artist 1", "tab1.gp");
@@ -154,6 +155,14 @@ Deno.test("getAllTabs", async () => {
 
     const tabData3 = new Uint8Array([22, 23, 24]);
     const id3 = await createTab(tabData3, "gp", "Tab 3", "Artist 3", "tab3.gp");
+
+    // Exercise timestamp ordering without relying on writes taking a millisecond.
+    const createdAt = Date.now();
+    for (const [index, id] of [id1, id2, id3].entries()) {
+        await updateConfigJSON(id, async (config) => {
+            config.tab.createdAt = new Date(createdAt + (index + 1) * 1000).toISOString();
+        });
+    }
 
     // Get all tabs
     const tabs = await getAllTabs();
@@ -170,7 +179,7 @@ Deno.test("getAllTabs", async () => {
     assertEquals(tabs[2].title, "Tab 1");
 });
 
-Deno.test("replaceTab", async () => {
+test("replaceTab", async () => {
     const originalData = new Uint8Array([1, 2, 3]);
     const id = await createTab(originalData, "gp", "Replace Test", "Replace Artist", "replace.gp");
 
@@ -180,7 +189,7 @@ Deno.test("replaceTab", async () => {
     // Check original file exists with correct data
     const originalFilePath = path.join(tabDirPath, "tab.gp");
     assertEquals(await fs.exists(originalFilePath), true);
-    const originalFileData = await Deno.readFile(originalFilePath);
+    const originalFileData = await fs.readFile(originalFilePath);
     assertEquals(originalFileData, originalData);
 
     // Replace with same ext
@@ -189,16 +198,16 @@ Deno.test("replaceTab", async () => {
 
     // Check old file is renamed
     const entries = [];
-    for await (const entry of Deno.readDir(tabDirPath)) {
+    for await (const entry of fs.readDir(tabDirPath)) {
         entries.push(entry.name);
     }
     const renamedOld = entries.find((name) => name.startsWith("tab.gp.") && name !== "tab.gp");
     assertExists(renamedOld);
-    const renamedData = await Deno.readFile(path.join(tabDirPath, renamedOld));
+    const renamedData = await fs.readFile(path.join(tabDirPath, renamedOld));
     assertEquals(renamedData, originalData);
 
     // Check new file
-    const newFileData1 = await Deno.readFile(originalFilePath);
+    const newFileData1 = await fs.readFile(originalFilePath);
     assertEquals(newFileData1, newData1);
 
     // Check tab info updated
@@ -212,18 +221,18 @@ Deno.test("replaceTab", async () => {
 
     // Check old file renamed again
     const entries2 = [];
-    for await (const entry of Deno.readDir(tabDirPath)) {
+    for await (const entry of fs.readDir(tabDirPath)) {
         entries2.push(entry.name);
     }
     const renamedOld2 = entries2.find((name) => name.startsWith("tab.gp.") && name !== renamedOld && name !== "tab.gp");
     assertExists(renamedOld2, JSON.stringify(entries2));
-    const renamedData2 = await Deno.readFile(path.join(tabDirPath, renamedOld2));
+    const renamedData2 = await fs.readFile(path.join(tabDirPath, renamedOld2));
     assertEquals(renamedData2, newData1);
 
     // Check new file with new ext
     const newFilePath2 = path.join(tabDirPath, "tab.gpx");
     assertEquals(await fs.exists(newFilePath2), true);
-    const newFileData2 = await Deno.readFile(newFilePath2);
+    const newFileData2 = await fs.readFile(newFilePath2);
     assertEquals(newFileData2, newData2);
 
     // Check tab info updated
@@ -232,7 +241,7 @@ Deno.test("replaceTab", async () => {
     assertEquals(tab.originalFilename, "another.gpx");
 });
 
-Deno.test("updateTab", async () => {
+test("updateTab", async () => {
     const tabData = new Uint8Array([25, 26, 27]);
     const id = await createTab(tabData, "gp", "Update Test", "Update Artist", "update.gp");
 
@@ -255,7 +264,7 @@ Deno.test("updateTab", async () => {
     assertEquals(tab.public, true);
 });
 
-Deno.test("updateTabFav", async () => {
+test("updateTabFav", async () => {
     const tabData = new Uint8Array([28, 29, 30]);
     const id = await createTab(tabData, "gp", "Fav Test", "Fav Artist", "fav.gp");
 
@@ -277,7 +286,7 @@ Deno.test("updateTabFav", async () => {
     assertEquals(tab.fav, false);
 });
 
-Deno.test("addAudio", async () => {
+test("addAudio", async () => {
     const tabData = new Uint8Array([31, 32, 33]);
     const id = await createTab(tabData, "gp", "Audio Test", "Audio Artist", "audio.gp");
 
@@ -293,7 +302,7 @@ Deno.test("addAudio", async () => {
     assertEquals(await fs.exists(audioFilePath), true);
 
     // Check content
-    const writtenData = await Deno.readFile(audioFilePath);
+    const writtenData = await fs.readFile(audioFilePath);
     assertEquals(writtenData, audioData);
 
     // Try to add the same file again, should throw
@@ -315,7 +324,7 @@ Deno.test("addAudio", async () => {
     );
 });
 
-Deno.test("removeAudio", async () => {
+test("removeAudio", async () => {
     const tabData = new Uint8Array([34, 35, 36]);
     const id = await createTab(tabData, "gp", "Remove Audio Test", "Audio Artist", "remove_audio.gp");
 
@@ -355,7 +364,7 @@ Deno.test("removeAudio", async () => {
     );
 });
 
-Deno.test("updateAudio", async () => {
+test("updateAudio", async () => {
     const tabData = new Uint8Array([37, 38, 39]);
     const id = await createTab(tabData, "gp", "Update Audio Test", "Audio Artist", "update_audio.gp");
 
@@ -412,7 +421,7 @@ Deno.test("updateAudio", async () => {
     );
 });
 
-Deno.test("addYoutube", async () => {
+test("addYoutube", async () => {
     const tabData = new Uint8Array([40, 41, 42]);
     const id = await createTab(tabData, "gp", "YouTube Test", "YT Artist", "yt.gp");
 
@@ -435,7 +444,7 @@ Deno.test("addYoutube", async () => {
     );
 });
 
-Deno.test("updateYoutube", async () => {
+test("updateYoutube", async () => {
     const tabData = new Uint8Array([43, 44, 45]);
     const id = await createTab(tabData, "gp", "Update YT Test", "YT Artist", "yt2.gp");
 
@@ -481,7 +490,7 @@ Deno.test("updateYoutube", async () => {
     assertEquals(vids, ["vid-1", "vid-2"].sort());
 });
 
-Deno.test("removeYoutube", async () => {
+test("removeYoutube", async () => {
     const tabData = new Uint8Array([46, 47, 48]);
     const id = await createTab(tabData, "gp", "Remove YT Test", "YT Artist", "yt3.gp");
 
@@ -514,10 +523,9 @@ Deno.test("removeYoutube", async () => {
 });
 
 // Clean up
-Deno.test.afterAll(async () => {
+afterAll(async () => {
     // close db
-    kv.close();
     db.close();
     await fs.emptyDir(tempDir);
-    await Deno.remove(tempDir);
+    await fs.remove(tempDir);
 });

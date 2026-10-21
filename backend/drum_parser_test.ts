@@ -1,4 +1,6 @@
-import { assert, assertEquals, assertThrows } from "jsr:@std/assert@^1.0.17";
+import { test } from "vitest";
+import { assert, assertEquals, assertThrows } from "../test/assert.ts";
+import * as fs from "./fs.ts";
 import { toDrumAlphaTex, toGp7 } from "./drum_alphatex.ts";
 import { parseDrumTab } from "./drum_parser.ts";
 import { toMusicXml } from "./drum_musicxml.ts";
@@ -6,7 +8,7 @@ import { toMusicXml } from "./drum_musicxml.ts";
 const sample =
     `[Verse 1]\nCC|x---------------|----------------|\nHH|--x-x-x-x-x-x-x-|--x-x-x-x-x-x-o-|\nSR|----------------|----o-----------|\nSN|----o-------g---|----o-------o---|\nT2|--------------d-|----------------|\nF |----------------|------------o---|\nB |o-------o-------|o-------o-------|`;
 
-Deno.test("parses Ultimate Guitar drum labels and sections", () => {
+test("parses Ultimate Guitar drum labels and sections", () => {
     const tab = parseDrumTab(sample);
     assertEquals(tab.measures.length, 2);
     assertEquals(tab.measures[0].section, "Verse 1");
@@ -15,17 +17,17 @@ Deno.test("parses Ultimate Guitar drum labels and sections", () => {
     assert(tab.measures.flatMap((measure) => measure.hits).some((hit) => hit.tuplet === "double"));
 });
 
-Deno.test("expands repeat markers", () => {
+test("expands repeat markers", () => {
     const tab = parseDrumTab("Repeat-2-Times\nC|x---|\nB|o---|");
     assertEquals(tab.measures.length, 2);
     assert(tab.warnings.some((warning) => warning.includes("Expanded repeat x2")));
 });
 
-Deno.test("rejects non-drum text", () => {
+test("rejects non-drum text", () => {
     assertThrows(() => parseDrumTab("These are lyrics, not a drum tab"));
 });
 
-Deno.test("emits percussion MusicXML", () => {
+test("emits percussion MusicXML", () => {
     const xml = toMusicXml(parseDrumTab(sample));
     assert(xml.includes("<score-partwise"));
     assert(xml.includes("<unpitched>"));
@@ -34,7 +36,7 @@ Deno.test("emits percussion MusicXML", () => {
     assert(!xml.includes("<backup>"));
 });
 
-Deno.test("converts ASCII columns to valid percussion alphaTex and GP7", () => {
+test("converts ASCII columns to valid percussion alphaTex and GP7", () => {
     const tab = parseDrumTab("Title: Pulse\nArtist: Test\nTempo: 140\nHH|x-------x-------|\nSN|----o-----------|\nB |o-------o-------|");
     const alphaTex = toDrumAlphaTex(tab);
     const gp = toGp7(tab);
@@ -46,7 +48,7 @@ Deno.test("converts ASCII columns to valid percussion alphaTex and GP7", () => {
     assert(gp.length > 1000);
 });
 
-Deno.test("normalizes slots, groups chords, completes voices, and emits tempo", () => {
+test("normalizes slots, groups chords, completes voices, and emits tempo", () => {
     const tab = parseDrumTab("Title: Pulse\nTempo: 140\nHH|x-------x-------|\nSN|x---------------|\nB |--------o-------|");
     const xml = toMusicXml(tab);
     assert(xml.includes("<per-minute>140</per-minute>"));
@@ -58,8 +60,8 @@ Deno.test("normalizes slots, groups chords, completes voices, and emits tempo", 
     assert(xml.indexOf("<duration>") < xml.indexOf("<instrument id="));
 });
 
-Deno.test("handles the Ultimate Guitar edge-case fixture", async () => {
-    const input = await Deno.readTextFile(new URL("./fixtures/ultimate-guitar-edge-cases.txt", import.meta.url));
+test("handles the Ultimate Guitar edge-case fixture", async () => {
+    const input = await fs.readTextFile(new URL("./fixtures/ultimate-guitar-edge-cases.txt", import.meta.url));
     const tab = parseDrumTab(input);
     const hits = tab.measures.flatMap((measure) => measure.hits);
     assert(hits.some((hit) => hit.instrument === "high-tom"));

@@ -1,7 +1,7 @@
 #!/bin/sh
 
-# Change the user/group of /app/data to match deno user
-chown -R deno:deno /app/data
+# Change the user/group of /app/data to match the application user.
+chown -R node:node /app/data
 
-# Execute the command as the deno user
-exec gosu deno "$@"
+# Execute the command as the application user.
+exec gosu node "$@"

@@ -1,14 +1,25 @@
-import { createOggEncoder } from "npm:wasm-media-encoders";
+import { createOggEncoder } from "wasm-media-encoders";
+import { makeTempDir } from "../../backend/fs.ts";
+import { rmSync } from "node:fs";
 
-Deno.env.set("MYTABS_DEMO_MODE", "true");
-Deno.env.set("MYTABS_LAUNCH_BROWSER", "false");
-Deno.env.set("MYTABS_PORT", Deno.env.get("MYTABS_E2E_PORT") ?? "47779");
-Deno.env.set("DATA_DIR", await Deno.makeTempDir({ prefix: "drum-tabs-e2e-" }));
+process.env.MYTABS_DEMO_MODE = "true";
+process.env.MYTABS_LAUNCH_BROWSER = "false";
+process.env.MYTABS_PORT = process.env.MYTABS_E2E_PORT ?? "47779";
+const dataDir = await makeTempDir({ prefix: "drum-tabs-e2e-" });
+process.env.DATA_DIR = dataDir;
 
-const { main } = await import("../../backend/main.ts");
+const { main, closeServer } = await import("../../backend/main.ts");
 const { addAudio, addYoutube, getConfigJSON, getTab, updateConfigJSON } = await import("../../backend/tab.ts");
 
 await main();
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.prependOnceListener(signal, () => {
+        closeServer();
+        rmSync(dataDir, { recursive: true, force: true });
+        process.exit();
+    });
+}
 
 let tab;
 for (let attempt = 0; attempt < 100; attempt++) {

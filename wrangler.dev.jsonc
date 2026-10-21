@@ -1,0 +1,25 @@
+{
+    "$schema": "cloud/node_modules/wrangler/config-schema.json",
+    "name": "drum-tabs-local",
+    "main": "cloud/worker.ts",
+    "compatibility_date": "2026-07-30",
+    "compatibility_flags": ["nodejs_compat"],
+    "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application"
+    },
+    "d1_databases": [{
+        "binding": "DB",
+        "database_name": "drum-tabs",
+        "database_id": "00000000-0000-0000-0000-000000000000",
+        "migrations_dir": "cloud/migrations"
+    }],
+    "r2_buckets": [{ "binding": "TABS_BUCKET", "bucket_name": "drum-tabs" }],
+    "vars": {
+        "APP_ORIGIN": "http://localhost:8787",
+        // Development-only key. Production uses a Wrangler secret.
+        "AUTH_SECRET": "drum-tabs-local-development-secret-only",
+        "MYTABS_DISABLE_SIGN_UP": "false"
+    }
+}

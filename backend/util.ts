@@ -1,27 +1,18 @@
-import * as fs from "@std/fs";
-import * as path from "@std/path";
+import * as fs from "./fs.ts";
+import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import childProcess from "node:child_process";
-import * as jsonc from "@std/jsonc";
 import { supportedAudioFormatList } from "./common.ts";
 
-const denoJSONCPath = path.join(getSourceDir(), "./deno.jsonc");
-export const denoJSONC = jsonc.parse(await Deno.readTextFile(denoJSONCPath));
-export const isDemoMode = Deno.env.get("MYTABS_DEMO_MODE") === "true";
+const packageJSON = JSON.parse(await fs.readTextFile(path.join(getSourceDir(), "package.json")));
+export const isDemoMode = process.env.MYTABS_DEMO_MODE === "true";
+export const appVersion: string = packageJSON.version;
 
-let version = "unknown";
-if (denoJSONC && typeof denoJSONC === "object" && !Array.isArray(denoJSONC) && typeof denoJSONC.version === "string") {
-    version = denoJSONC.version;
-}
-
-// Parse deno.jsonc
-export const appVersion: string = version;
-
-export const host = Deno.env.get("MYTABS_HOST");
-export const port = Deno.env.get("MYTABS_PORT") ? parseInt(Deno.env.get("MYTABS_PORT")!) : 47777;
+export const host = process.env.MYTABS_HOST;
+export const port = process.env.MYTABS_PORT ? parseInt(process.env.MYTABS_PORT) : 47777;
 
 export async function getDataDir() {
-    let dataDir = Deno.env.get("DATA_DIR") || "./data";
+    let dataDir = process.env.DATA_DIR || "./data";
     await fs.ensureDir(dataDir);
     return dataDir;
 }
@@ -53,16 +44,8 @@ export function getFrontendDir(): string {
     return path.join(getSourceDir(), "./dist");
 }
 
-/**
- * After compiled, some files are inside the executable, so the path is different
- */
 export function getSourceDir(): string {
-    if (Deno.build.standalone) {
-        // `..` go up one leve is the root. In case this file moved to another folder in the future, be careful
-        return path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-    } else {
-        return "./";
-    }
+    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 }
 
 /**
@@ -74,7 +57,7 @@ export function escapeString(str: string) {
 }
 
 export function start(path: string) {
-    if (Deno.build.os === "windows") {
+    if (process.platform === "win32") {
         const escapedPath = escapeString(path);
         childProcess.exec(`start "" ${escapedPath}`);
     }

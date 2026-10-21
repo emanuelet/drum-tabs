@@ -15,7 +15,7 @@ export default defineConfig({
         launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] },
     },
     webServer: {
-        command: "deno task build-frontend && deno run -A --config=deno.jsonc frontend/e2e/start-server.ts",
+        command: "pnpm build && pnpm exec tsx frontend/e2e/start-server.ts",
         cwd: "..",
         url: `http://127.0.0.1:${port}`,
         reuseExistingServer: !process.env.CI,

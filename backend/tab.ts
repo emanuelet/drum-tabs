@@ -1,8 +1,9 @@
 import { checkAudioFormat, checkFilename, tabDir } from "./util.ts";
-import * as fs from "@std/fs";
-import * as path from "@std/path";
+import * as fs from "./fs.ts";
+import * as path from "node:path";
 import { AudioData, AudioDataSchema, ConfigJSON, ConfigJSONSchema, SyncRequest, TabInfo, TabInfoSchema, UpdateTabFav, UpdateTabInfo, Youtube, YoutubeSchema } from "./zod.ts";
-import { kv } from "./db.ts";
+import { getNextTabID } from "./db.ts";
+export { getNextTabID } from "./db.ts";
 import sanitize from "sanitize-filename";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
 
@@ -39,7 +40,7 @@ export async function checkTabExists(id: string): Promise<void> {
  * Returns the filename if found, null otherwise
  */
 async function findTabFile(dirPath: string): Promise<string | null> {
-    for await (const entry of Deno.readDir(dirPath)) {
+    for await (const entry of fs.readDir(dirPath)) {
         if (!entry.isFile) continue;
         const ext = path.extname(entry.name).slice(1).toLowerCase();
         if (supportedFormatList.includes(ext)) {
@@ -54,7 +55,7 @@ async function findTabFile(dirPath: string): Promise<string | null> {
  */
 async function findAudioFiles(dirPath: string): Promise<string[]> {
     const audioFiles: string[] = [];
-    for await (const entry of Deno.readDir(dirPath)) {
+    for await (const entry of fs.readDir(dirPath)) {
         if (!entry.isFile) continue;
         const ext = path.extname(entry.name).slice(1).toLowerCase();
         if (supportedAudioFormatList.includes(ext)) {
@@ -73,7 +74,7 @@ export async function getConfigJSON(id: string, excludeAudio = false): Promise<C
 
     if (await fs.exists(configPath)) {
         try {
-            const content = await Deno.readTextFile(configPath);
+            const content = await fs.readTextFile(configPath);
             const data = JSON.parse(content);
             const config = ConfigJSONSchema.parse(data);
 
@@ -108,14 +109,14 @@ export async function getConfigJSON(id: string, excludeAudio = false): Promise<C
  */
 async function writeConfigJSON(id: string, config: ConfigJSON): Promise<void> {
     const configPath = getConfigJSONPath(id);
-    await Deno.writeTextFile(configPath, JSON.stringify(config, null, 2));
+    await fs.writeTextFile(configPath, JSON.stringify(config, null, 2));
 }
 
 export async function getAllTabs(): Promise<TabInfo[]> {
     const ids: string[] = [];
 
     // Scan the tabs folder
-    for await (const entry of Deno.readDir(tabDir)) {
+    for await (const entry of fs.readDir(tabDir)) {
         // Only process directories, ignore "deleted" folder
         if (!entry.isDirectory || entry.name === "deleted") {
             continue;
@@ -141,10 +142,10 @@ export async function createTab(tabFileData: Uint8Array, ext: string, title: str
     const dir = path.join(tabDir, id.toString());
 
     // Don't use fs.ensureDir, to avoid rarely case that two tabs get the same ID
-    await Deno.mkdir(dir);
+    await fs.mkdir(dir);
 
     const filename = "tab." + ext;
-    await Deno.writeFile(path.join(dir, filename), tabFileData);
+    await fs.writeFile(path.join(dir, filename), tabFileData);
 
     // Create config.json
     const tab: TabInfo = TabInfoSchema.parse({
@@ -262,53 +263,17 @@ export async function replaceTab(tab: TabInfo, tabFileData: Uint8Array, ext: str
     // Preserve replaced files without relying on millisecond timestamp uniqueness.
     const oldFilePath = getTabFilePath(tab);
     const renamedOldFilePath = oldFilePath + "." + crypto.randomUUID();
-    await Deno.rename(oldFilePath, renamedOldFilePath);
+    await fs.rename(oldFilePath, renamedOldFilePath);
 
     // Write new file
     const filename = "tab." + ext;
     const newFilePath = path.join(tabDir, tab.id.toString(), filename);
-    await Deno.writeFile(newFilePath, tabFileData);
+    await fs.writeFile(newFilePath, tabFileData);
 
     // Update tab info
     tab.filename = filename;
     tab.originalFilename = originalFilename;
     await writeTabInfo(tab);
-}
-
-/**
- * Read the tabDir and find the max ID
- */
-export async function getNextTabID(): Promise<number> {
-    while (true) {
-        const nextID = await getNextID();
-        const dir = path.join(tabDir, nextID.toString());
-
-        // check if dir exists
-        if (!await fs.exists(dir)) {
-            return nextID;
-        } else {
-            console.log(`Tab directory ${dir} already exists, trying next ID`);
-        }
-    }
-}
-
-/**
- * Get the next ID from Deno KV, regardless of existing directories.
- */
-async function getNextID(): Promise<number> {
-    while (true) {
-        const key = ["counter", "tab_id"];
-        const res = await kv.get<Deno.KvU64>(key);
-        const current = res.value || new Deno.KvU64(0n);
-        const next = new Deno.KvU64(current.value + 1n);
-        const commit = await kv.atomic()
-            .check({ key, versionstamp: res.versionstamp })
-            .mutate({ type: "set", key, value: next })
-            .commit();
-        if (commit.ok) {
-            return Number(next.value);
-        }
-    }
 }
 
 export async function updateTab(tab: TabInfo, data: UpdateTabInfo) {
@@ -347,7 +312,7 @@ export async function deleteTab(id: string) {
     const oldPath = path.join(tabDir, id);
     const newPath = path.join(tabDir, "deleted", id + "-" + Date.now().toString());
     await fs.ensureDir(path.join(tabDir, "deleted"));
-    await Deno.rename(oldPath, newPath);
+    await fs.rename(oldPath, newPath);
 }
 
 export async function addAudio(tab: TabInfo, audioFileData: Uint8Array, originalFilename: string) {
@@ -364,7 +329,7 @@ export async function addAudio(tab: TabInfo, audioFileData: Uint8Array, original
         throw new Error("Audio file with the same name already exists");
     }
 
-    await Deno.writeFile(filePath, audioFileData);
+    await fs.writeFile(filePath, audioFileData);
 }
 
 export async function removeAudio(tab: TabInfo, filename: string) {
@@ -378,7 +343,7 @@ export async function removeAudio(tab: TabInfo, filename: string) {
     }
 
     // Delete file
-    await Deno.remove(filePath);
+    await fs.remove(filePath);
 
     // Remove metadata from config.json if exists
     await updateConfigJSON(tab.id, async (config) => {

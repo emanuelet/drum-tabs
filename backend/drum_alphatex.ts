@@ -1,5 +1,4 @@
-// @deno-types="npm:@coderline/alphatab@1.8.4"
-import { exporter, importer, Settings } from "@coderline/alphatab-core";
+import { exporter, importer, Settings } from "@coderline/alphatab";
 import { DrumHit, DrumInstrument, ParsedDrumTab } from "./drum_types.ts";
 
 const articulations: Record<DrumInstrument, string> = {

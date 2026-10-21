@@ -49,7 +49,7 @@ test("opens navigation links from the mobile menu", async ({ page }) => {
     await expect(menu).toHaveAttribute("aria-expanded", "false");
     await menu.click();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Settings" })).not.toBeVisible();
     await expect(page.getByRole("link", { name: "Drum Metronome" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
 });

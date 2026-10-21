@@ -2,8 +2,8 @@
     "name": "its-mytabs-frontend",
     "type": "module",
     "scripts": {
-        "dev-frontend": "NODE_ENV=development vite",
-        "dev": "cd .. && deno task dev",
+        "dev-frontend": "vite",
+        "dev": "pnpm --dir .. dev",
         "build": "vite build",
         "preview": "vite preview"
     },

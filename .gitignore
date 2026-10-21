@@ -6,6 +6,11 @@ node_modules
 /private/
 /*.exe
 .env
+.env.local
+.env.*.local
+.varlock/
 test-results/
 playwright-report/
 wrangler.local.jsonc
+.wrangler/
+.dev.vars

@@ -1,6 +1,9 @@
 import { serve, ServerType } from "@hono/node-server";
-import { Context, Hono } from "@hono/hono";
-import * as fs from "@std/fs";
+import { Context, Hono } from "hono";
+import * as fs from "./fs.ts";
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
+import { spawn } from "node:child_process";
 import { auth, checkLogin, getCurrentUser, isDisableSignUp, isFinishSetup } from "./auth.ts";
 import {
     SyncRequestSchema,
@@ -18,7 +21,7 @@ import {
     getStudents,
     getTeacherAssignments,
     isInitDB,
-    kv,
+    localStore,
     migrate,
     searchLearners,
     setUserRole,
@@ -31,10 +34,10 @@ import { mountSettingsRoutes } from "../shared/api/settings-routes.ts";
 import { mountTabDetailRoutes } from "../shared/api/tab-detail-routes.ts";
 import { mountTabMutationRoutes } from "../shared/api/tab-mutation-routes.ts";
 import type { ExerciseRouteDependencies, SettingsRouteDependencies, TabDetailRouteDependencies, TabListRouteDependencies, TabMutationRouteDependencies, TeachingRouteDependencies } from "../shared/api/ports.ts";
-import { cors } from "@hono/hono/cors";
-import { serveStatic } from "@hono/hono/deno";
+import { cors } from "hono/cors";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isDemoMode, isDev, port, start, tabDir } from "./util.ts";
-import * as path from "@std/path";
+import * as path from "node:path";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
 import { parseDrumTab } from "./drum_parser.ts";
 import { toGp7 } from "./drum_alphatex.ts";
@@ -61,7 +64,6 @@ import {
     updateYoutube,
 } from "./tab.ts";
 import { ZodError } from "zod";
-import "@std/dotenv/load";
 import * as cheerio from "cheerio";
 import { downloadUltimateGuitarFile, getUltimateGuitarTab, searchUltimateGuitar, UltimateGuitarError } from "./ultimate-guitar.ts";
 
@@ -78,27 +80,13 @@ export async function main() {
 
     const frontendDir = getFrontendDir();
 
-    if (!Deno.build.standalone) {
-        // Check if the frontend directory exists
-        // If dev, allow not to exist, but create it
-        // If prod, check if it exists, if not, exit
-        if (!fs.existsSync(frontendDir)) {
-            if (isDev()) {
-                console.error(
-                    "You need to build the frontend first. Run `deno task build`.",
-                );
-            } else {
-                console.error(`${frontendDir} does not exist.`);
-                console.error(
-                    `Please run \`deno task setup\` to build ${frontendDir}`,
-                );
-            }
-            Deno.exit(1);
-        }
+    if (!fs.existsSync(frontendDir)) {
+        console.error(`${frontendDir} does not exist. Run \`pnpm build\` first.`);
+        process.exit(1);
     }
 
     // Read index.html content
-    const indexHTMLContent = await Deno.readTextFile(
+    const indexHTMLContent = await fs.readTextFile(
         path.join(frontendDir, "index.html"),
     );
 
@@ -133,12 +121,10 @@ export async function main() {
             const url = `http://${address}:${info.port}`;
             console.log(`Server running on ${url}`);
 
-            const launchBrowser = Deno.env.get("MYTABS_LAUNCH_BROWSER");
+            const launchBrowser = process.env.MYTABS_LAUNCH_BROWSER;
 
-            if (Deno.build.standalone) {
-                if (launchBrowser !== "false") {
-                    start(url);
-                }
+            if (launchBrowser !== "false") {
+                start(url);
             }
         },
     );
@@ -195,12 +181,12 @@ export async function main() {
         },
         tabs: { list: getAllTabs },
         settings: {
-            get: async (userId) => (await kv.get(["user_setting", userId])).value,
-            set: async (userId, value) => { await kv.set(["user_setting", userId], value); },
+            get: async (userId) => localStore.getUserSetting(userId),
+            set: async (userId, value) => { localStore.setUserSetting(userId, value); },
         },
         tabDetail: {
-            showOpenButtons: Deno.build.standalone && Deno.build.os === "windows",
-            showYoutubeSuggestions: Boolean(Deno.env.get("YATTEE_USERNAME") && Deno.env.get("YATTEE_PASSWORD")),
+            showOpenButtons: process.platform === "win32",
+            showYoutubeSuggestions: Boolean(process.env.YATTEE_USERNAME && process.env.YATTEE_PASSWORD),
             get: async (id) => {
                 const config = await getConfigJSON(id);
                 if (!config) throw new Error("Config.json not found");
@@ -381,7 +367,7 @@ export async function main() {
             }
 
             const templatePath = path.join(srcDir, rel);
-            const bytes = await Deno.readFile(templatePath);
+            const bytes = await fs.readFile(templatePath);
             const ext = templatePath.split(".").pop()?.toLowerCase() || "gp";
             const title = "Empty Tab";
             const artist = "";
@@ -544,15 +530,15 @@ export async function main() {
                 );
             }
 
-            const username = Deno.env.get("YATTEE_USERNAME");
-            const password = Deno.env.get("YATTEE_PASSWORD");
+            const username = process.env.YATTEE_USERNAME;
+            const password = process.env.YATTEE_PASSWORD;
             if (!username || !password) {
                 throw new Error("Yattee search is not configured");
             }
 
             const url = new URL(
                 "/api/v1/search",
-                Deno.env.get("YATTEE_BASE_URL") ||
+                process.env.YATTEE_BASE_URL ||
                     "https://yattee.etonello.work",
             );
             url.searchParams.set("q", query);
@@ -594,9 +580,7 @@ export async function main() {
             }
 
             // serve the file
-            const file = await Deno.open(filePath, {
-                read: true,
-            });
+            const stream = Readable.toWeb(createReadStream(filePath)) as ReadableStream<Uint8Array>;
 
             const encodedFilename = encodeURIComponent(filename);
             let mime = "application/octet-stream";
@@ -610,7 +594,7 @@ export async function main() {
                 mime = mimeList[ext];
             }
 
-            return c.body(file.readable, 200, {
+            return c.body(stream, 200, {
                 "Content-Type": mime,
                 "Content-Disposition": `attachment; filename="${encodedFilename}"`,
             });
@@ -686,19 +670,11 @@ export async function main() {
             // Unfortunately AlphaTab does not support cookie auth, we need a short lived temp token to auth via query param
             const tempToken = c.req.query("tempToken");
 
-            // Check kv for temp token
+            // Consume the short-lived token atomically, bound to this tab.
             if (tempToken) {
-                const tokenData = await kv.get(["temp_token", tempToken]);
-                if (!tokenData.value) {
+                if (!localStore.consumeTempToken(tempToken, id)) {
                     throw new Error("Invalid or expired temp token");
                 }
-
-                if (tokenData.value !== id) {
-                    throw new Error("Temp token does not match tab ID");
-                }
-
-                // Delete the token after use
-                await kv.delete(["temp_token", tempToken]);
             } else {
                 await checkLogin(c);
             }
@@ -712,15 +688,13 @@ export async function main() {
             }
 
             // serve the file
-            const file = await Deno.open(filePath, {
-                read: true,
-            });
+            const stream = Readable.toWeb(createReadStream(filePath)) as ReadableStream<Uint8Array>;
 
             const encodedOriginalFilename = encodeURIComponent(
                 tab.originalFilename,
             );
 
-            return c.body(file.readable, 200, {
+            return c.body(stream, 200, {
                 "Content-Type": "application/octet-stream",
                 "Content-Disposition": `attachment; filename="${encodedOriginalFilename}"`,
             });
@@ -743,7 +717,7 @@ export async function main() {
 
             const token = crypto.randomUUID();
 
-            await kv.set(["temp_token", token], tab.id, { expireIn: 20 });
+            localStore.createTempToken(token, tab.id);
             return c.json({
                 ok: true,
                 token,
@@ -760,16 +734,11 @@ export async function main() {
             const id = c.req.param("id");
             const tab = await getTab(id);
 
-            if (!Deno.build.standalone || Deno.build.os !== "windows") {
+            if (process.platform !== "win32") {
                 throw new Error("Open folder is only supported on Windows");
             }
             const folder = getTabFolderPath(tab);
-            const child = new Deno.Command("explorer.exe", {
-                args: [folder],
-                stdout: "null",
-                stderr: "null",
-            }).spawn();
-            await child.status;
+            await runWindowsCommand("explorer.exe", [folder]);
             return c.json({ ok: true });
         } catch (e) {
             return generalError(c, e);
@@ -782,17 +751,12 @@ export async function main() {
             const id = c.req.param("id");
             const tab = await getTab(id);
 
-            if (!Deno.build.standalone || Deno.build.os !== "windows") {
+            if (process.platform !== "win32") {
                 throw new Error("Open external is only supported on Windows");
             }
 
             const fullPath = getTabFullFilePath(tab);
-            const child = new Deno.Command("cmd", {
-                args: ["/c", "start", "", fullPath],
-                stdout: "null",
-                stderr: "null",
-            }).spawn();
-            await child.status;
+            await runWindowsCommand("cmd", ["/c", "start", "", fullPath]);
             return c.json({ ok: true });
         } catch (e) {
             return generalError(c, e);
@@ -830,20 +794,19 @@ export async function main() {
 
     const signalHandler = () => {
         closeServer();
-        Deno.exit();
+        process.exit();
     };
 
     // Close Server event
-    Deno.addSignalListener("SIGINT", signalHandler);
+    process.once("SIGINT", signalHandler);
+    process.once("SIGTERM", signalHandler);
+}
 
-    if (Deno.build.os === "linux") {
-        Deno.addSignalListener("SIGTERM", signalHandler);
-    }
-
-    // Unhandled Rejection
-    globalThis.addEventListener("unhandledrejection", (e) => {
-        console.log("unhandled rejection at:", e.promise, "reason:", e.reason);
-        e.preventDefault();
+async function runWindowsCommand(command: string, args: string[]) {
+    await new Promise<void>((resolve, reject) => {
+        const child = spawn(command, args, { stdio: "ignore" });
+        child.once("error", reject);
+        child.once("exit", () => resolve());
     });
 }
 
@@ -851,7 +814,6 @@ export function closeServer() {
     if (httpServer) {
         httpServer.close();
     }
-    kv.close();
     db.close();
     console.log("Server closed");
 }

@@ -1,17 +1,18 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { assert, assertEquals } from "jsr:@std/assert@^1.0.17";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { test, afterAll } from "vitest";
+import { assert, assertEquals } from "../test/assert.ts";
+import * as fs from "./fs.ts";
 
-const dataDir = await Deno.makeTempDir();
-Deno.env.set("DATA_DIR", dataDir);
+const dataDir = await fs.makeTempDir();
+process.env.DATA_DIR = dataDir;
 
 const { createMcpServer } = await import("./mcp.ts");
 
 function base64(bytes: number[]) {
-    return new Uint8Array(bytes).toBase64();
+    return Buffer.from(bytes).toString("base64");
 }
 
-Deno.test("MCP server manages the complete tab library lifecycle", async () => {
+test("MCP server manages the complete tab library lifecycle", async () => {
     const server = createMcpServer();
     const client = new Client({ name: "drum-tabs-test", version: "1.0.0" });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -92,4 +93,10 @@ Deno.test("MCP server manages the complete tab library lifecycle", async () => {
         await client.close();
         await server.close();
     }
+});
+
+afterAll(async () => {
+    const { db } = await import("./db.ts");
+    db.close();
+    await fs.remove(dataDir, { recursive: true });
 });

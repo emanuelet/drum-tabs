@@ -85,7 +85,7 @@ describe("cloud worker helpers", () => {
             identity: { getRole: async () => "teacher", setRole: async () => {} },
             teaching: {
                 searchLearners: async () => [{ id: "learner-1", name: "Student", email: "student@example.com" }],
-                listStudents: async () => [],
+                listStudents: async () => ({ students: [], assignments: [] }),
                 connectStudent: async () => {},
                 disconnectStudent: async () => {},
                 createAssignment: async () => "assignment-1",

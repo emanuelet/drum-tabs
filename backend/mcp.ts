@@ -1,6 +1,7 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import * as path from "@std/path";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import * as path from "node:path";
+import { open, stat } from "node:fs/promises";
 import * as z from "zod";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
 import { migrate } from "./db.ts";
@@ -95,7 +96,11 @@ function getExtension(filename: string, supportedFormats: string[]) {
 
 function decodeBase64(contentBase64: string) {
     try {
-        const data = Uint8Array.fromBase64(contentBase64, { alphabet: "base64", lastChunkHandling: "strict" });
+        if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) {
+            throw new Error("Invalid base64");
+        }
+        const data = Buffer.from(contentBase64, "base64");
+        if (data.toString("base64") !== contentBase64) throw new Error("Invalid base64 padding");
         if (data.byteLength > maxFileBytes) {
             throw new Error(`File exceeds the ${maxFileBytes} byte limit`);
         }
@@ -109,23 +114,22 @@ function decodeBase64(contentBase64: string) {
 }
 
 async function readFileChunk(filePath: string, offset: number, length: number) {
-    const info = await Deno.stat(filePath);
-    if (!info.isFile) {
+    const info = await stat(filePath);
+    if (!info.isFile()) {
         throw new Error("File not found");
     }
     if (offset >= info.size) {
         return { sizeBytes: info.size, contentBase64: "", nextOffset: null };
     }
 
-    const file = await Deno.open(filePath, { read: true });
+    const file = await open(filePath, "r");
     try {
-        await file.seek(offset, Deno.SeekMode.Start);
         const bytes = new Uint8Array(Math.min(length, info.size - offset));
-        const bytesRead = await file.read(bytes) ?? 0;
+        const { bytesRead } = await file.read(bytes, 0, bytes.length, offset);
         const nextOffset = offset + bytesRead < info.size ? offset + bytesRead : null;
-        return { sizeBytes: info.size, contentBase64: bytes.subarray(0, bytesRead).toBase64(), nextOffset };
+        return { sizeBytes: info.size, contentBase64: Buffer.from(bytes.subarray(0, bytesRead)).toString("base64"), nextOffset };
     } finally {
-        file.close();
+        await file.close();
     }
 }
 

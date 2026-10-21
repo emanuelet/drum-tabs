@@ -89,7 +89,7 @@ Go to `http://localhost:47777` to access the web UI.
 Run a local stdio MCP server for agents that need full control of this tab library:
 
 ```bash
-DATA_DIR=./data deno task mcp
+DATA_DIR=./data pnpm --silent mcp
 ```
 
 It provides tools to list, read, create, update, replace, and recoverably delete tabs, plus manage attached audio and YouTube sync records. It is a trusted local control surface: any connected MCP
@@ -101,8 +101,8 @@ Configure a local MCP client to start it from this repository:
 {
     "mcpServers": {
         "drum-tabs": {
-            "command": "deno",
-            "args": ["task", "mcp"],
+            "command": "pnpm",
+            "args": ["--silent", "mcp"],
             "cwd": "/path/to/drum-tabs",
             "env": { "DATA_DIR": "/path/to/drum-tabs/data" }
         }
@@ -112,7 +112,7 @@ Configure a local MCP client to start it from this repository:
 
 ## Cloudflare Deployment
 
-Cloudflare deployment is optional and independent from the local Deno library. It uses Workers, D1, and R2; local MCP data is not kept in sync. Setup and one-time import instructions are in
+Cloudflare deployment is optional and independent from the local Node.js library. It uses Workers, D1, and R2; local MCP data is not kept in sync. Setup and one-time import instructions are in
 [`cloud/README.md`](cloud/README.md).
 
 ### Docker
@@ -123,24 +123,29 @@ docker run -d --name drumtabs -p 47777:47777 -v drumtabs:/app/data --restart unl
 
 Go to `http://localhost:47777` to access the web UI.
 
-### Deno (Non Docker) (Linux/Windows/MacOS)
+### Node.js (Non Docker) (Linux/Windows/MacOS)
 
 Requirements:
 
-- [Deno](https://deno.land/)
+- [Node.js 24 LTS](https://nodejs.org/) (24.16.0 or newer within the 24.x release line)
+- [pnpm 12.14.0](https://pnpm.io/installation) (`npm install --global pnpm@12.14.0`)
 - Git
 
 ```bash
 git clone https://github.com/emanuelet/drum-tabs.git
 cd drum-tabs
 
-# Check out the latest version from Release page
-git checkout 1.X.X --force
-deno task setup
-deno task start
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
 ```
 
 Go to `http://localhost:47777` to access the web UI.
+
+Local data remains in `./data` (or `DATA_DIR`). Existing `config.db`, tab folders, audio, users, and exercises are reused. The local backend uses Node's built-in SQLite support for counters, user
+settings, and short-lived download tokens. Older KV counters and settings are imported automatically, and legacy tab metadata is converted to `config.json`; the old tables are retained as a backup.
+
+To build the Node-based Docker image from this checkout, run `docker build -t drum-tabs:local .`.
 
 ## Screenshots
 
@@ -148,7 +153,10 @@ Go to `http://localhost:47777` to access the web UI.
 
 ## Environment Variables
 
-You can create a `.env` file to use these env vars.
+Varlock loads and validates local configuration from `.env.schema`, with overrides in `.env` or the ignored `.env.local`. Environment variables supplied by the shell take precedence. Run
+`pnpm env-check` to validate configuration. `pnpm backend-dev` layers the tracked `.env.development` over the defaults to select development mode.
+
+The local app, MCP server, and Docker release commands use Varlock. Cloudflare Worker configuration continues to use Wrangler bindings and secrets (see `cloud/README.md`).
 
 ```ini
 # (string) Server Host (Default: not set, bind to all interfaces)
@@ -219,17 +227,26 @@ Reddit post: https://www.reddit.com/r/selfhosted/comments/1nuisjc/i_built_a_self
 
 ## Development
 
-- Install Deno from https://deno.land/
-- Install dependencies:
+- Install Node.js and pnpm as described above, or run `mise install`.
 
 ```bash
-# Install backend dependencies
-deno install
-
-# Install frontend dependencies
-cd frontend && deno install
-cd ..
+pnpm install --frozen-lockfile
 
 # Start development server (Hot Reload enabled)
-deno task dev
+pnpm dev
+
+# Type-check the local backend and Cloudflare Worker
+pnpm check
+
+# Run backend, shared-route, and frontend helper tests
+pnpm test
+
+# Install Chromium once, then run browser tests
+pnpm --filter its-mytabs-frontend exec playwright install chromium
+pnpm e2e
 ```
+
+`pnpm dev` runs the Node.js backend on port 47777 and Vite on port 5173. Open `http://localhost:5173` for frontend hot reload.
+
+To run the Cloudflare application locally with emulated D1 and R2 instead, run `pnpm cloud-dev` and open `http://localhost:8787`. This builds the frontend and applies local D1 migrations automatically;
+it does not require a Cloudflare account. Its data is persisted under `.wrangler/`, independently of the standalone app's `./data` directory. See [`cloud/README.md`](cloud/README.md).
