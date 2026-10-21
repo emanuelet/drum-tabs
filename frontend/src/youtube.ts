@@ -1,4 +1,4 @@
-const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "music.youtube.com", "www.music.youtube.com"]);
+const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "music.youtube.com", "www.music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"]);
 const YOUTUBE_SHORT_HOSTS = new Set(["youtu.be", "www.youtu.be"]);
 
 export function parseYoutubeVideoID(value: string): string | null {

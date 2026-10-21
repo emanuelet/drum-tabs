@@ -20,6 +20,7 @@ export default defineComponent({
                 scoreStyle: "",
                 groupByArtist: false,
                 showKeySignature: false,
+                showSyncOffset: true,
                 scrollMode: "",
                 scale: 1,
                 toolbarAutoHide: false,
@@ -249,6 +250,16 @@ export default defineComponent({
                     <label class="btn btn-outline-secondary" for="keySig-0">Yes</label>
                     <input id="keySig-1" v-model="setting.showKeySignature" type="radio" class="btn-check" name="showKeySignature" :value="false">
                     <label class="btn btn-outline-secondary" for="keySig-1">No</label>
+                </div>
+            </fieldset>
+
+            <fieldset class="mb-3">
+                <legend class="form-label fs-6">Show Sync Offset in Tab View</legend>
+                <div class="btn-group toggle-group" role="group">
+                    <input id="syncOffset-0" v-model="setting.showSyncOffset" type="radio" class="btn-check" name="showSyncOffset" :value="true">
+                    <label class="btn btn-outline-secondary" for="syncOffset-0">Yes</label>
+                    <input id="syncOffset-1" v-model="setting.showSyncOffset" type="radio" class="btn-check" name="showSyncOffset" :value="false">
+                    <label class="btn btn-outline-secondary" for="syncOffset-1">No</label>
                 </div>
             </fieldset>
 

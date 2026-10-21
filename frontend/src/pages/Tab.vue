@@ -851,8 +851,8 @@ export default defineComponent({
 
                 this.api = new alphaTab.AlphaTabApi(this.$refs.bassTabContainer, {
                     notation: {
-                        rhythmMode: alphaTab.TabRhythmMode.ShowWithBars,
-                        //rhythmHeight: 30,
+                        // Avoid duplicate tab rhythm when the standard score staff is visible.
+                        rhythmMode: alphaTab.TabRhythmMode.Automatic,
                         elements: {
                             scoreTitle: false,
                             scoreSubTitle: false,
@@ -2367,7 +2367,7 @@ export default defineComponent({
             <!-- USE v-show, because youtube player is not vue  -->
             <div v-show='currentAudio.startsWith("youtube-") || currentAudio.startsWith("audio-")' class="player-container">
                 <!-- Simple sync edit -->
-                <div class="sync-offset ps-3 pe-3 p-2" v-if='syncMethod === "simple" && isLoggedIn'>
+                <div class="sync-offset ps-3 pe-3 p-2" v-if='syncMethod === "simple" && isLoggedIn && setting.showSyncOffset'>
                     <label for="sync-offset-input">Sync Offset:</label>
                     <input id="sync-offset-input" type="number" class="form-control" min="-100000" max="100000" step="0.1" inputmode="decimal" v-model="simpleSyncSecond" />
                     <span aria-hidden="true">s</span>
