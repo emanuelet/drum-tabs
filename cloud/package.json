@@ -10,10 +10,10 @@
         "typecheck": "tsc --project tsconfig.json --noEmit"
     },
     "dependencies": {
-        "@better-auth/drizzle-adapter": "^1.7.12",
+        "@better-auth/drizzle-adapter": "^1.7.31",
         "better-auth": "catalog:",
         "drizzle-orm": "^0.45.2",
-        "hono": "^4.13.13",
+        "hono": "^4.13.27",
         "zod": "catalog:"
     },
     "devDependencies": {
