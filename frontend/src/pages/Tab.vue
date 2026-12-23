@@ -10,6 +10,7 @@ import TextTabPlayer from "../components/TextTabPlayer.vue";
 import { applyScoreColors, getStaveProfile, overrideHiddenStaves } from "../composables/alphaTabRenderer.js";
 import { countIn } from "../count-in.ts";
 import { metronome } from "../metronome.ts";
+import { keepAudioDeviceAwake, releaseAudioDevice } from "../audio-keep-awake.ts";
 
 const alphaTab = await import("@coderline/alphatab");
 const { ScrollMode, StaveProfile } = alphaTab;
@@ -307,6 +308,8 @@ export default defineComponent({
             }
 
             if (this.playing) {
+                // Covers playback started from the keyboard, without a pointerdown
+                keepAudioDeviceAwake();
                 this.api.settings.player.scrollMode = this.scrollMode;
                 this.api.updateSettings();
                 if (this.enableCountIn && this.needsCustomCountIn()) {
@@ -470,6 +473,7 @@ export default defineComponent({
         this.tabScale = this.getConfig("scale", this.setting.scale);
 
         window.addEventListener("keydown", this.keyEvents);
+        window.addEventListener("pointerdown", keepAudioDeviceAwake, { once: true });
 
         // Close open lists/popovers when clicking outside
         this._onDocumentClick = (e) => {
@@ -509,6 +513,8 @@ export default defineComponent({
         console.log("Before unmount");
         this.destroyContainer();
         window.removeEventListener("keydown", this.keyEvents);
+        window.removeEventListener("pointerdown", keepAudioDeviceAwake);
+        releaseAudioDevice();
 
         if (this._onDocumentClick) {
             window.removeEventListener("click", this._onDocumentClick);
