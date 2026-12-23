@@ -24,6 +24,7 @@ export default defineComponent({
                 scrollMode: "",
                 scale: 1,
                 toolbarAutoHide: false,
+                preferredInstrument: "none",
             },
             isProcessing: false,
             activeTab: "player",
@@ -208,6 +209,18 @@ export default defineComponent({
                     <label class="btn btn-outline-secondary" for="scoreColor-1">Dark</label>
                 </div>
             </fieldset>
+
+            <!-- Preferred Instrument -->
+            <div class="mb-3">
+                <label for="preferredInstrument" class="form-label">Preferred Instrument</label>
+                <select id="preferredInstrument" class="form-select" v-model="setting.preferredInstrument" aria-describedby="preferredInstrumentHelp">
+                    <option value="none">None</option>
+                    <option value="drums">Drums</option>
+                    <option value="bass">Bass</option>
+                    <option value="guitar">Guitar</option>
+                </select>
+                <div id="preferredInstrumentHelp" class="form-text text-dt-muted">Selected when you open a tab for the first time in this browser.</div>
+            </div>
 
             <!-- Default zoom -->
             <div class="mb-3">

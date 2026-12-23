@@ -11,6 +11,7 @@ import { applyScoreColors, getStaveProfile, overrideHiddenStaves } from "../comp
 import { countIn } from "../count-in.ts";
 import { metronome } from "../metronome.ts";
 import { keepAudioDeviceAwake, releaseAudioDevice } from "../audio-keep-awake.ts";
+import { findPreferredTrack, isPercussionTrack } from "../preferred-track.ts";
 
 const alphaTab = await import("@coderline/alphatab");
 const { ScrollMode, StaveProfile } = alphaTab;
@@ -559,7 +560,8 @@ export default defineComponent({
                     this.setConfig("audio", audioParam);
                 }
 
-                const trackID = this.getConfig("trackID", 0);
+                // -1: no track picked for this tab yet, use the preferred instrument
+                const trackID = this.getConfig("trackID", -1);
 
                 // Load the AlphaTab
                 await this.load(trackID, metadata);
@@ -829,7 +831,9 @@ export default defineComponent({
                     return;
                 }
 
+                const autoSelectTrack = trackID === -1;
                 trackID = Number.isInteger(trackID) && trackID >= 0 ? trackID : 0;
+                const initialTrackID = trackID;
 
                 let displayResources = {
                     tablatureFont: "bold 14px Arial",
@@ -952,6 +956,9 @@ export default defineComponent({
                     applyScoreColors(score, this.setting, alphaTab);
 
                     // Track
+                    if (autoSelectTrack) {
+                        trackID = findPreferredTrack(score.tracks, this.setting.preferredInstrument)?.index ?? 0;
+                    }
                     if (trackID < 0 || trackID >= score.tracks.length) {
                         trackID = 0;
                     }
@@ -1015,6 +1022,12 @@ export default defineComponent({
                     } else {
                         // This will break drum score
                         overrideHiddenStaves(score, this.setting.scoreStyle);
+                    }
+
+                    // The preferred track is only known once the score is loaded.
+                    // Use api.score: alphaTab would treat the unproxied score as a new one and reload it endlessly.
+                    if (autoSelectTrack && trackID !== initialTrackID) {
+                        this.api.renderTracks([this.api.score.tracks[trackID]]);
                     }
 
                     this.enableBackingTrack = this.hasBackingTrack();
@@ -1791,7 +1804,7 @@ export default defineComponent({
                 return false;
             }
             const track = this.api.score.tracks[this.selectedTrack];
-            return track.playbackInfo.program === 0;
+            return track.playbackInfo.program === 0 || isPercussionTrack(track);
         },
 
         /**
