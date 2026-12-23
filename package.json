@@ -32,19 +32,19 @@
     "dependencies": {
         "@coderline/alphatab": "1.8.4",
         "@hono/node-server": "~2.1.13",
-        "@modelcontextprotocol/server": "^2.3.1",
+        "@modelcontextprotocol/server": "^2.6.0",
         "better-auth": "catalog:",
         "cheerio": "~1.2.0",
         "hono": "^4.13.27",
-        "sanitize-filename": "~1.6.4",
+        "sanitize-filename": "~1.6.5",
         "tsx": "^4.23.16",
-        "varlock": "^1.23.0",
+        "varlock": "^1.26.0",
         "zod": "catalog:"
     },
     "devDependencies": {
-        "@modelcontextprotocol/client": "^2.3.1",
+        "@modelcontextprotocol/client": "^2.6.0",
         "@types/node": "catalog:",
-        "concurrently": "^10.0.6",
+        "concurrently": "^10.1.0",
         "typescript": "catalog:",
         "vitest": "catalog:",
         "wait-on": "^9.5.1"

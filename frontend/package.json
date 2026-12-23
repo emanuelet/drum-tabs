@@ -9,11 +9,12 @@
     },
     "dependencies": {
         "better-auth": "catalog:",
-        "rollup-plugin-visualizer": "^7.1.1",
-        "zod": "catalog:",
-        "wasm-media-encoders": "~0.7.0"
+        "rollup-plugin-visualizer": "^7.3.0",
+        "wasm-media-encoders": "~0.7.0",
+        "zod": "catalog:"
     },
     "devDependencies": {
+        "@coderline/alphatab": "1.8.4",
         "@coderline/alphatab-vite": "1.8.4",
         "@fortawesome/fontawesome-svg-core": "7.3.1",
         "@fortawesome/free-brands-svg-icons": "7.3.1",
@@ -22,19 +23,18 @@
         "@fortawesome/vue-fontawesome": "3.3.3",
         "@jaxtheprime/vue3-dropzone": "~3.4.5",
         "@kyvg/vue3-notification": "~3.4.2",
+        "@playwright/test": "1.66.1",
         "@types/node": "catalog:",
-        "@vitejs/plugin-vue": "~6.0.10",
+        "@vitejs/plugin-vue": "~6.1.2",
         "@vue/tsconfig": "~0.9.1",
+        "bootstrap": "5.3.9",
+        "bootstrap-vue-next": "~1.5.1",
         "sass-embedded": "1.104.0",
         "typescript": "catalog:",
         "vite": "~8.4.4",
-        "@coderline/alphatab": "1.8.4",
-        "vue": "~3.5.48",
-        "vue-router": "~5.4.0",
-        "vue-i18n": "~11.5.2",
         "vite-plugin-compression": "~0.5.1",
-        "bootstrap": "5.3.8",
-        "bootstrap-vue-next": "~1.2.2",
-        "@playwright/test": "1.64.1"
+        "vue": "~3.5.48",
+        "vue-i18n": "~11.5.2",
+        "vue-router": "~5.7.6"
     }
 }
