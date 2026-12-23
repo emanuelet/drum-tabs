@@ -590,7 +590,7 @@ export default defineComponent({
                         Drop your audio file here
                     </template>
                         <template #description>
-                        Formats: mp3, ogg
+                        Formats: {{ supportedAudioFormatCommaString }}
                     </template>
                     </Vue3Dropzone>
 

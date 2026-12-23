@@ -171,6 +171,12 @@ test("logged-in user can access private resources (HTTP)", async () => {
         assertEquals(resAudio.status, 200);
         await resAudio.body?.cancel();
 
+        await addAudio(tab, new Uint8Array([0, 0x66, 0x74, 0x79, 0x70]), "auth.m4a");
+        const resM4a = await fetch(`${baseURL}/api/tab/${encodeURIComponent(id)}/audio/auth.m4a`, { headers: { Cookie: cookiePair } });
+        assertEquals(resM4a.status, 200);
+        assertEquals(resM4a.headers.get("content-type"), "audio/mp4");
+        assertEquals(new Uint8Array(await resM4a.arrayBuffer()), new Uint8Array([0, 0x66, 0x74, 0x79, 0x70]));
+
         // Fetch the tab file with cookie
         const resFile = await fetch(`${baseURL}/api/tab/${encodeURIComponent(id)}/file`, {
             method: "GET",

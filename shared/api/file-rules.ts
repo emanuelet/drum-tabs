@@ -1,5 +1,5 @@
 export const sourceFormats = new Set(["gp", "gpx", "gp3", "gp4", "gp5", "musicxml", "capx", "txt"]);
-export const audioContentTypes = new Map([["mp3", "audio/mpeg"], ["ogg", "audio/ogg"]]);
+export const audioContentTypes = new Map([["mp3", "audio/mpeg"], ["ogg", "audio/ogg"], ["m4a", "audio/mp4"]]);
 
 export function extension(filename: string) {
     const value = filename.split(".").pop()?.toLowerCase();

@@ -29,7 +29,7 @@ https://drum-tabs.emanuele-tonello.workers.dev/tab/1270153f-9184-461a-be21-0037b
 
 - Free and open source (MIT License)
 - Supports guitar tabs and bass tabs
-- Sync your tabs with audio files (.mp3, .ogg) or Youtube videos
+- Sync your tabs with audio files (.mp3, .ogg, .m4a) or Youtube videos
 - MIDI Synth - able to mute tracks and solo tracks
 - Supports .gp, .gpx, .gp3, .gp4, .gp5, .musicxml, .capx formats
 - Converts Ultimate Guitar-style drum ASCII text to MusicXML from the New Tab page

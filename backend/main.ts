@@ -39,6 +39,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isDemoMode, isDev, port, start, tabDir } from "./util.ts";
 import * as path from "node:path";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
+import { audioContentTypes, extension } from "../shared/api/file-rules.ts";
 import { parseDrumTab } from "./drum_parser.ts";
 import { toGp7 } from "./drum_alphatex.ts";
 import {
@@ -583,16 +584,7 @@ export async function main() {
             const stream = Readable.toWeb(createReadStream(filePath)) as ReadableStream<Uint8Array>;
 
             const encodedFilename = encodeURIComponent(filename);
-            let mime = "application/octet-stream";
-            let mimeList: Record<string, string> = {
-                mp3: "audio/mpeg",
-                ogg: "audio/ogg",
-            };
-
-            const ext = filename.split(".").pop()?.toLowerCase();
-            if (ext && mimeList[ext]) {
-                mime = mimeList[ext];
-            }
+            const mime = audioContentTypes.get(extension(filename)) ?? "application/octet-stream";
 
             return c.body(stream, 200, {
                 "Content-Type": mime,

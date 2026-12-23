@@ -51,7 +51,7 @@ for (const id of entries) {
         const localPath = join(directory, audio.filename);
         const key = `tabs/${id}/audio/${audio.filename}`;
         run(["r2", "object", "put", `${bucketName}/${key}`, "--file", localPath, "--remote"]);
-        const contentType = audio.filename.toLowerCase().endsWith(".ogg") ? "audio/ogg" : "audio/mpeg";
+        const contentType = { ogg: "audio/ogg", m4a: "audio/mp4" }[audio.filename.split(".").pop().toLowerCase()] ?? "audio/mpeg";
         commands.push(
             `INSERT INTO tab_audio (tab_id, filename, object_key, content_type, sync_method, simple_sync, advanced_sync) VALUES (${quote(id)}, ${quote(audio.filename)}, ${quote(key)}, ${
                 quote(contentType)
