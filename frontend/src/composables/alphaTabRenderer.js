@@ -25,7 +25,6 @@ export function applyScoreColors(score, setting, alphaTab) {
     };
     if (setting.scoreColor === "light") stringColors[2] = alphaTab.model.Color.fromJson("#b5a33a");
     let bassColors;
-    let tupletColor;
 
     for (const track of score.tracks) {
         for (const staff of track.staves) {
@@ -43,12 +42,6 @@ export function applyScoreColors(score, setting, alphaTab) {
             for (const bar of staff.bars) {
                 for (const voice of bar.voices) {
                     for (const beat of voice.beats) {
-                        if (beat.hasTuplet) {
-                            tupletColor ??= alphaTab.model.Color.fromJson("#00DD00");
-                            beat.style = new alphaTab.model.BeatStyle();
-                            beat.style.colors.set(alphaTab.model.BeatSubElement.StandardNotationTuplet, tupletColor);
-                            beat.style.colors.set(alphaTab.model.BeatSubElement.StandardNotationBeams, tupletColor);
-                        }
                         if (setting.noteColor !== "none") {
                             for (const note of beat.notes) {
                                 note.style = new alphaTab.model.NoteStyle();
