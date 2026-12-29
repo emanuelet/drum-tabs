@@ -35,7 +35,7 @@
         "@modelcontextprotocol/server": "^2.6.0",
         "better-auth": "catalog:",
         "cheerio": "~1.2.0",
-        "hono": "^4.13.27",
+        "hono": "^5.0.5",
         "sanitize-filename": "~1.6.5",
         "tsx": "^4.23.16",
         "varlock": "^1.26.0",
